@@ -4,7 +4,7 @@
  * action registry and starts the page; all reads go through the
  * same API and hash routes as before. */
 import { actions } from "./js/actions.js";
-import { S, defaultDocsEntry, docsMode, docsSections, configuredDefault, tabDefs } from "./js/state.js";
+import { S, defaultDocsEntry, docsMode, docsSections, lessonsMode, configuredDefault, tabDefs } from "./js/state.js";
 import { connectEvents, scheduleRefresh } from "./js/live.js";
 import { defaultEntry, entryForTab, readHash, writeHash, writeTabHash } from "./js/hash.js";
 import { loadEntry, open } from "./js/navigation.js";
@@ -14,7 +14,7 @@ import { renderRail } from "./js/rail.js";
 import { renderGraph } from "./js/graph.js";
 import { initPanel, initRailSplit, showArticle, showGraph } from "./js/panel.js";
 import { initTheme } from "./js/theme.js";
-import { tabs } from "./js/refs.js";
+import { live, tabs } from "./js/refs.js";
 
 Object.assign(actions, {
   open,
@@ -35,7 +35,7 @@ function bindTabs() {
     const loc = readHash();
     const preferred = loc?.entry?.issue?.slug;
     const graphLanding = !docsMode() && S.tab === "issues";
-    let entry = loc && loc.tab === S.tab && !graphLanding ? loc.entry : null;
+    let entry = loc && loc.tab === S.tab && !graphLanding && !lessonsMode() ? loc.entry : null;
     if (!entry) entry = entryForTab(S.tab, preferred);
     await loadEntry(entry, { silent: true });
     if (graphLanding) {
@@ -78,12 +78,15 @@ async function boot() {
     await render();
     writeTabHash(S.tab);
   }
-  connectEvents();
+  // Lessons refresh will re-resolve the active route, not just a document path.
+  if (lessonsMode()) live.hidden = true;
+  else connectEvents();
 }
 
 window.addEventListener("hashchange", async () => {
   const loc = readHash();
   if (!loc) return;
+  if (lessonsMode()) writeHash(loc.entry);
   S.tab = loc.tab;
   const preferred = S.doc?.issue?.slug;
   await loadEntry(loc.entry || entryForTab(loc.tab, preferred), { silent: true });

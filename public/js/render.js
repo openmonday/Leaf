@@ -1,10 +1,11 @@
 /* Render the whole page in the same order as the original client. */
 
-import { S, docTitle, docsMode, tabDefs, configuredDefault } from "./state.js";
+import { S, docTitle, docsMode, lessonsMode, tabDefs, configuredDefault } from "./state.js";
 import { renderArticle } from "./article.js";
 import { renderGraph } from "./graph.js";
 import { renderRail } from "./rail.js";
 import { brand, tabs } from "./refs.js";
+import { lessonsOverviewHash } from "./lessons.js";
 
 function renderTabs() {
   const defs = tabDefs();
@@ -23,16 +24,19 @@ function renderTabs() {
   }
 
   const navigatingDocs = docsMode();
+  const navigatingLessons = lessonsMode();
   const nav = tabs.closest("nav");
   if (nav) {
     nav.hidden = defs.length === 0;
-    nav.setAttribute("aria-label", navigatingDocs ? "Document sections" : "Workspace sections");
+    nav.setAttribute("aria-label", navigatingLessons ? "Lessons sections"
+      : navigatingDocs ? "Document sections" : "Workspace sections");
   }
   if (brand) {
     const homeKey = navigatingDocs ? null : configuredDefault() || defs[0]?.key || "issues";
     const homeLabel = defs.find((d) => d.key === homeKey)?.label || "workspace";
-    brand.href = navigatingDocs ? "#/docs" : `#/${homeKey}`;
-    brand.setAttribute("aria-label", navigatingDocs ? "leaf — docs" : `leaf — ${homeLabel}`);
+    brand.href = navigatingLessons ? lessonsOverviewHash() : navigatingDocs ? "#/docs" : `#/${homeKey}`;
+    brand.setAttribute("aria-label", navigatingLessons ? "leaf — lessons"
+      : navigatingDocs ? "leaf — docs" : `leaf — ${homeLabel}`);
   }
 
   // With many sections the tab strip scrolls; keep the selected tab in view.

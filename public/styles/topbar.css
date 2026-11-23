@@ -72,6 +72,8 @@
   cursor: help;
 }
 
+.live[hidden] { display: none; }
+
 .live i {
   position: relative;
   width: 7px;

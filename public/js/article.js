@@ -1,12 +1,16 @@
 /* The article: empty states, task/spec/record headers, and markdown body. */
 
 import {
-  S, issueIndex, key, num, plural, tally, KIND_LABEL,
+  S, issueIndex, key, num, plural, tally, KIND_LABEL, lessonsMode,
 } from "./state.js";
 import { cmd, el, glyph } from "./dom.js";
 import { article } from "./refs.js";
 import { mdToNodes } from "./markdown.js";
 import { encodeDocPath } from "./docs-path.js";
+import { isLessonsPage } from "./lessons.js";
+import { renderLessonsOverview } from "./lessons-overview.js";
+import { renderLessonTopic } from "./lessons-topic.js";
+import { renderLessonHeader } from "./lesson-header.js";
 
 function emptyArticle() {
   const page = (title, ...kids) => [el("h1", {}, [title]), el("p", { class: "empty" }, kids)];
@@ -197,6 +201,7 @@ function docEyebrow() {
   if (S.doc.kind === "doc") {
     return el("p", { class: "eyebrow eyebrow-doc", title: S.doc.path }, [S.doc.section?.title || "Document"]);
   }
+  if (S.doc.kind === "learner-profile") return el("p", { class: "eyebrow eyebrow-doc", title: S.doc.path }, ["Learner profile"]);
   if (S.doc.kind === "glossary") return el("p", { class: "eyebrow eyebrow-doc", title: S.doc.path }, ["Glossary"]);
   if (S.doc.kind === "research") return el("p", { class: "eyebrow eyebrow-doc", title: S.doc.path }, ["Research"]);
   return null;
@@ -204,7 +209,7 @@ function docEyebrow() {
 
 function articleMarkdown() {
   let md = S.doc?.md || "";
-  if (S.doc?.kind === "record" || S.doc?.kind === "doc") {
+  if (lessonsMode() || S.doc?.kind === "record" || S.doc?.kind === "doc") {
     md = md.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
   }
   if (S.doc?.kind !== "task") return md;
@@ -222,6 +227,14 @@ async function renderArticle() {
   if (!S.tree || S.tree.ok === false || !S.doc) {
     article.textContent = "";
     article.append(...emptyArticle());
+    return true;
+  }
+
+  if (isLessonsPage(S.doc)) {
+    const page = S.doc.kind === "lesson-topic"
+      ? renderLessonTopic(S.doc.topic)
+      : renderLessonsOverview(S.tree);
+    article.replaceChildren(...page);
     return true;
   }
 
@@ -247,6 +260,7 @@ async function renderArticle() {
   if (S.doc.kind === "task") article.append(...taskHeader(S.doc));
   else if (S.doc.kind === "spec") article.append(...specHeader(S.doc.issue));
   else if (S.doc.kind === "record") article.append(...recordHeader(S.doc));
+  else if (S.doc.kind === "lesson") article.append(...renderLessonHeader(S.doc, heading));
   else {
     const eb = docEyebrow();
     if (eb) article.append(eb);

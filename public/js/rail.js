@@ -2,11 +2,13 @@
 
 import {
   S, entryForPath, issueIndex, key, num, plural, shortState, tallyText,
-  docsMode, docsSection, docsSections,
+  docsMode, docsSection, docsSections, lessonsMode, hashForEntry,
 } from "./state.js";
 import { cmd, el, glyph, progressLine, svgEl } from "./dom.js";
 import { actions } from "./actions.js";
 import { rail, railBody, railLabel } from "./refs.js";
+import { lessonTopicHash } from "./lessons.js";
+import { renderLessonsRail } from "./lessons-rail.js";
 
 function row({ label, lead, sub, active, path, onClick, cls = "", title }) {
   const b = el("button", {
@@ -359,22 +361,24 @@ function diagnosticBlock() {
   const summary = [errors ? plural(errors, "error") : null, warns ? plural(warns, "warning") : null].filter(Boolean).join(", ");
   return el("details", { class: "diagnostics", open: errors ? "" : null, "data-worst": errors ? "error" : "warn" }, [
     el("summary", {}, [
-      el("span", { class: "diag-title" }, [docsMode() ? "Docs check" : "Workspace check"]),
+      el("span", { class: "diag-title" }, [lessonsMode() ? "Lessons check" : docsMode() ? "Docs check" : "Workspace check"]),
       el("span", { class: "diag-count" }, [summary]),
     ]),
     el("ul", {}, ds.map((d) => {
       const target = entryForPath(d.path);
+      const topic = lessonsMode() && S.tree.topics.find((item) => item.roadmapPath === d.path);
+      const href = lessonsMode() && (topic ? lessonTopicHash(topic) : hashForEntry(target));
       return el("li", { "data-severity": d.severity || "warn" }, [
         el("span", { class: "severity" }, [d.severity === "error" ? "Error" : "Warning"]),
         el("span", { class: "diag-msg" }, [d.message.charAt(0).toUpperCase() + d.message.slice(1)]),
-        target
-          ? el("button", { type: "button", class: "where", onclick: () => actions.loadEntry(target) }, [d.path])
-          : el("span", { class: "where" }, [d.path]),
+        href ? el("a", { class: "where", href }, [d.path])
+          : target ? el("button", { type: "button", class: "where", onclick: () => actions.loadEntry(target) }, [d.path])
+            : el("span", { class: "where" }, [d.path]),
       ]);
     })),
     el("p", { class: "diag-hint" }, [
-      "Fix the file and this updates by itself. ",
-      cmd(docsMode() ? "leaf check --docs <dir>" : "leaf check"),
+      lessonsMode() ? "Fix the file and reload. " : "Fix the file and this updates by itself. ",
+      cmd(lessonsMode() ? "leaf --check .lessons" : docsMode() ? "leaf check --docs <dir>" : "leaf check"),
       " prints the same list.",
     ]),
   ]);
@@ -382,7 +386,7 @@ function diagnosticBlock() {
 
 function revealActive() {
   if (getComputedStyle(rail).overflowY !== "auto") return; // single column: rail does not scroll
-  const all = rail.querySelectorAll('button[aria-current="true"]');
+  const all = rail.querySelectorAll('[aria-current="true"]');
   const b = all[all.length - 1];
   if (!b) return;
   const rr = rail.getBoundingClientRect();
@@ -393,6 +397,14 @@ function revealActive() {
 }
 
 function renderRail() {
+  if (lessonsMode()) {
+    railLabel.textContent = "Lessons";
+    railBody.replaceChildren(renderLessonsRail(S.tree, hashForEntry(S.doc)));
+    const diag = diagnosticBlock();
+    if (diag) railBody.append(diag);
+    requestAnimationFrame(revealActive);
+    return;
+  }
   if (docsMode()) return renderDocsRail();
   const label = S.tab === "overview"
     ? "Overview"

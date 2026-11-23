@@ -133,6 +133,14 @@
   100% { box-shadow: 0 0 0 10px var(--pulse-clear); }
 }
 
+/* Lessons uses native links, including nested lesson lists. */
+.lessons-rail .row { text-decoration: none; }
+.lessons-rail .lesson-unwritten { cursor: default; color: var(--faint); }
+.lessons-rail .lesson-unwritten:hover { background: none; }
+.lesson-rail-children { margin-left: var(--s4); }
+.lesson-rail-label { margin: var(--s2) var(--s2) var(--s1); }
+.lesson-rail-children + .lesson-rail-label { margin-left: calc(var(--s4) + var(--s2)); }
+
 /* diagnostics: specific, linked to the file, quiet when warnings only */
 
 .diagnostics {
@@ -201,14 +209,14 @@
   color: var(--faint);
 }
 
-.diagnostics button.where {
+.diagnostics :is(button, a).where {
   cursor: pointer;
   text-decoration: underline;
   text-decoration-color: var(--line-strong);
   text-underline-offset: 2px;
 }
 
-.diagnostics button.where:hover { color: var(--ink); text-decoration-color: var(--clay); }
+.diagnostics :is(button, a).where:hover { color: var(--ink); text-decoration-color: var(--clay); }
 
 .diag-hint { margin: 0 0 var(--s2); font-size: 12px; color: var(--faint); }
 .diag-hint code { font-size: 11px; }

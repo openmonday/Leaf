@@ -6,6 +6,7 @@ import { writeHash } from "./hash.js";
 import { actions } from "./actions.js";
 import { noteNavigation } from "./fullscreen.js";
 import { articlePanel, scroller } from "./refs.js";
+import { isLessonsPage } from "./lessons.js";
 
 function settleView(entry, opts, top) {
   if (opts.keepScroll) {
@@ -27,7 +28,10 @@ function settleView(entry, opts, top) {
   if (!opts.silent) writeHash(entry);
 }
 
+let loadSeq = 0;
+
 async function loadEntry(entry, opts = {}) {
+  const seq = ++loadSeq;
   // A rail can point at a document outside the selected section. Follow the
   // document so the tab bar and rail heading stay in sync.
   if (entry?.tab && entry.tab !== S.tab) S.tab = entry.tab;
@@ -40,24 +44,30 @@ async function loadEntry(entry, opts = {}) {
     return;
   }
   const top = scroller.scrollTop;
-  let payload;
-  try {
-    payload = await api(`/api/doc?path=${encodeURIComponent(entry.path)}`);
-  } catch {
-    payload = { md: "Could not load this document. It may have moved or been deleted.", mtime: 0, error: true };
+  if (isLessonsPage(entry)) {
+    // Overview and roadmaps are tree views, not placeholder Markdown files.
+    S.doc = entry;
+  } else {
+    let payload;
+    try {
+      payload = await api(`/api/doc?path=${encodeURIComponent(entry.path)}`);
+    } catch {
+      payload = { md: "Could not load this document. It may have moved or been deleted.", mtime: 0, error: true };
+    }
+    if (seq !== loadSeq) return;
+    if (S.doc && S.doc.path === entry.path && S.doc.mtime === payload.mtime && opts.keepScroll && !opts.force) {
+      // Same document, same bytes: keep the DOM and only refresh tree-derived refs.
+      S.doc = {
+        ...S.doc,
+        issue: entry.issue || S.doc.issue,
+        task: entry.task || S.doc.task,
+        record: entry.record || S.doc.record,
+        title: entry.title,
+      };
+      return;
+    }
+    S.doc = { ...entry, md: payload.md, mtime: payload.mtime };
   }
-  if (S.doc && S.doc.path === entry.path && S.doc.mtime === payload.mtime && opts.keepScroll && !opts.force) {
-    // Same document, same bytes: keep the DOM and only refresh tree-derived refs.
-    S.doc = {
-      ...S.doc,
-      issue: entry.issue || S.doc.issue,
-      task: entry.task || S.doc.task,
-      record: entry.record || S.doc.record,
-      title: entry.title,
-    };
-    return;
-  }
-  S.doc = { ...entry, md: payload.md, mtime: payload.mtime };
   S.mdError = null;
   // Live refreshes keep the current view; navigation returns to the article.
   if (!opts.keepScroll) {
@@ -65,7 +75,7 @@ async function loadEntry(entry, opts = {}) {
     actions.showArticle();
   }
   await actions.render();
-  settleView(entry, opts, top);
+  if (seq === loadSeq) settleView(entry, opts, top);
 }
 
 const open = (path, opts = {}) => {
