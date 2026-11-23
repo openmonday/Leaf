@@ -1,7 +1,7 @@
 /* Task graph rendering, interaction, and the graph panel contents. */
 
 import {
-  S, issueIndex, num, shortState, KIND_LABEL,
+  S, issueIndex, key, num, shortState, KIND_LABEL,
 } from "./state.js";
 import { cmd, el, glyph, svgEl } from "./dom.js";
 import { actions } from "./actions.js";
@@ -10,7 +10,7 @@ import { applyPanelChrome } from "./panel.js";
 import { layoutGraph } from "./graph-layout.js";
 
 function graphNode(issue, it, L) {
-  const t = it.t;
+  const t = it.node.task;
   const st = issueIndex(issue).states.get(it.id);
   const done = S.justDone.has(t.path);
   const deps = issueIndex(issue).dependents.get(it.id) || [];
@@ -55,15 +55,15 @@ function graphSvg(L) {
   }
   svg.append(defs);
   // Satisfied edges first so open ones draw on top.
-  const sorted = [...L.edges].sort((a, b) => Number(b.done) - Number(a.done));
+  const sorted = [...L.edges].sort((a, b) => Number(b.satisfied) - Number(a.satisfied));
   for (const e of sorted) {
     svg.append(svgEl("path", {
       class: "edge",
       "data-from": e.from,
       "data-to": e.to,
-      "data-state": e.done ? "done" : "open",
+      "data-state": e.satisfied ? "done" : "open",
       d: e.d,
-      "marker-end": `url(#${e.done ? "arrow-done" : "arrow-open"})`,
+      "marker-end": `url(#${e.satisfied ? "arrow-done" : "arrow-open"})`,
     }));
   }
   for (const e of L.edges) {
@@ -111,7 +111,7 @@ function graphList(issue, L) {
   const { states } = issueIndex(issue);
   const items = L.layers.flatMap((l) => l.filter((it) => !it.dummy));
   return el("ol", { class: "graph-list" }, items.map((it) => {
-    const t = it.t;
+    const t = it.node.task;
     const st = states.get(it.id);
     const after = t.blockedBy.length && st.kind !== "waiting" ? ` · after ${t.blockedBy.map((b) => num(b)).join(", ")}` : "";
     return el("li", { style: `--depth:${Math.min(it.layer, 4)}` }, [
@@ -149,7 +149,19 @@ function graphBlock(issue) {
   const cs = getComputedStyle(graphBody);
   const availW = Math.max(360, graphBody.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
   const availH = Math.max(220, graphBody.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 6);
-  const L = layoutGraph(tasks, availW, availH);
+  const byId = new Map(tasks.map((task) => [key(task.n), task]));
+  const nodes = tasks.map((task) => ({
+    id: key(task.n),
+    order: Number(task.n),
+    title: task.title,
+    dependencies: task.blockedBy.map((blocker) => {
+      const id = key(blocker);
+      return { id, satisfied: byId.get(id)?.status === "done" };
+    }),
+    busLabel: `after ${num(task.n)}`,
+    task,
+  }));
+  const L = layoutGraph(nodes, availW, availH);
   const canvas = el("div", { class: "graph-canvas", style: `width:${L.Wtot}px;height:${L.H}px` }, [
     graphSvg(L),
     ...L.layers.flatMap((l) => l.filter((it) => !it.dummy)).map((it) => graphNode(issue, it, L)),
