@@ -13,7 +13,7 @@ import {
   exitFullscreenExcept, fullscreenButton, initFullscreen, setFullscreenLabel,
 } from "./fullscreen.js";
 import {
-  articlePanel, articleTools, graphPanel, graphTools, rail, railSplit,
+  articlePanel, articleTools, graphBody, graphPanel, graphTools, rail, railSplit,
   railTools, viewport, work,
 } from "./refs.js";
 
@@ -21,6 +21,8 @@ import { roadmapForEntry } from "./lessons-topic.js";
 
 let graphToggle = null;
 let graphFs = null;
+let roadmapHeading = null;
+let roadmapTitle = null;
 
 const graphView = () => work.dataset.view === "graph";
 
@@ -30,6 +32,10 @@ function applyPanelChrome() {
   const roadmap = roadmapForEntry(S.doc);
   const label = roadmap ? "lesson roadmap" : "task graph";
   graphPanel.setAttribute("aria-label", roadmap ? "Lesson roadmap" : "Task graph");
+  if (roadmapHeading) {
+    roadmapHeading.hidden = !roadmap;
+    roadmapTitle.textContent = roadmap?.title || "";
+  }
   if (graphToggle) {
     graphToggle.hidden = !available || (roadmap && S.doc.kind === "lesson-topic");
     graphToggle.setAttribute("aria-pressed", String(onGraph));
@@ -104,6 +110,11 @@ function initTools() {
   railTools.append(graphToggle, fullscreenButton("rail", "navigation"));
   graphFs = fullscreenButton("graph", "task graph");
   graphTools.append(graphFs);
+  roadmapTitle = el("h1");
+  roadmapHeading = el("header", { class: "roadmap-heading", hidden: true }, [
+    el("p", { class: "eyebrow" }, ["Lesson roadmap"]), roadmapTitle,
+  ]);
+  graphBody.before(roadmapHeading);
   articleTools.append(fullscreenButton("article", "article"));
   initFullscreen();
 }

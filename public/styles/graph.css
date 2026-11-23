@@ -266,3 +266,13 @@
   overflow-wrap: anywhere;
 }
 .roadmap-objective p { margin: 0; }
+
+.roadmap-heading {
+  padding: var(--s3) 64px var(--s2) var(--s4);
+  border-bottom: 1px solid var(--line);
+}
+.roadmap-heading h1 {
+  margin: 4px 0 0;
+  font: 500 clamp(24px, 3vw, 32px)/1.18 var(--sans-display);
+  overflow-wrap: anywhere;
+}

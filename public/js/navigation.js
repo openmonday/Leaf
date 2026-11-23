@@ -5,7 +5,7 @@ import { api } from "./api.js";
 import { writeHash } from "./hash.js";
 import { actions } from "./actions.js";
 import { noteNavigation } from "./fullscreen.js";
-import { articlePanel, scroller } from "./refs.js";
+import { articlePanel, graphPanel, scroller } from "./refs.js";
 import { isLessonsPage } from "./lessons.js";
 
 function settleView(entry, opts, top) {
@@ -16,11 +16,12 @@ function settleView(entry, opts, top) {
   } else {
     scroller.scrollTop = 0;
     // Single column: the page scrolls, not the article pane. Opening an entry
-    // from the rail, graph or list brings the document into view.
+    // from the rail, graph or list brings the visible panel into view.
     if (narrow()) {
       const topbar = document.querySelector(".topbar");
       const offset = (topbar?.offsetHeight || 54) + 10;
-      const y = Math.max(0, window.scrollY + articlePanel.getBoundingClientRect().top - offset);
+      const panel = graphPanel.hidden ? articlePanel : graphPanel;
+      const y = Math.max(0, window.scrollY + panel.getBoundingClientRect().top - offset);
       const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
       window.scrollTo({ top: y, behavior });
     }
