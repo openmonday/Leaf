@@ -1,4 +1,4 @@
-/* Task graph rendering, interaction, and the graph panel contents. */
+/* Shared dependency graph rendering, interaction, and panel contents. */
 
 import {
   S, issueIndex, key, num, shortState, KIND_LABEL,
@@ -8,37 +8,61 @@ import { actions } from "./actions.js";
 import { articlePanel, graphBody, graphPanel, work } from "./refs.js";
 import { applyPanelChrome } from "./panel.js";
 import { layoutGraph } from "./graph-layout.js";
+import { roadmapForEntry, roadmapNodes } from "./lessons-topic.js";
 
-function graphNode(issue, it, L) {
-  const t = it.node.task;
-  const st = issueIndex(issue).states.get(it.id);
-  const done = S.justDone.has(t.path);
-  const deps = issueIndex(issue).dependents.get(it.id) || [];
-  const spoken = [
-    `${num(t.n)}: ${t.title}.`,
-    shortState(st) + ".",
-    t.blockedBy.length ? `After ${t.blockedBy.join(", ")}.` : "No blockers.",
-    deps.length ? `Unblocks ${deps.map((d) => num(d.n)).join(", ")}.` : "",
-  ].join(" ");
+function taskPresentation(issue, task) {
+  const id = key(task.n);
+  const st = issueIndex(issue).states.get(id);
+  const deps = issueIndex(issue).dependents.get(id) || [];
+  const after = task.blockedBy.length && st.kind !== "waiting" ? ` · after ${task.blockedBy.map((b) => num(b)).join(", ")}` : "";
+  return {
+    kind: st.kind,
+    status: task.status,
+    path: task.path,
+    number: num(task.n),
+    completionId: task.path,
+    label: st.kind === "waiting" && st.open.length === 1 ? shortState(st) : KIND_LABEL[st.kind],
+    listLabel: shortState(st) + after,
+    spoken: [
+      `${num(task.n)}: ${task.title}.`,
+      shortState(st) + ".",
+      task.blockedBy.length ? `After ${task.blockedBy.join(", ")}.` : "No blockers.",
+      deps.length ? `Unblocks ${deps.map((d) => num(d.n)).join(", ")}.` : "",
+    ].join(" "),
+  };
+}
+
+function graphButton(it, data, reveal, L = null) {
+  const { id, node: { title }, layer, y, h } = it;
+  const { kind, status, path, number, completionId, label, listLabel, spoken, objective } = data;
+  const done = S.justDone.has(completionId);
+  const numberLabel = number ? el("span", { class: "node-n" }, [number]) : null;
+  const icon = el("span", { class: `node-glyph${done ? " node-check" : ""}` }, [glyph(kind, 14)]);
+  const objectiveLabel = objective ? el("span", { class: "node-objective" }, [objective]) : null;
+  const desktop = Boolean(L);
   return el("button", {
     type: "button",
-    class: `node${S.doc?.path === t.path ? " is-active" : ""}${done ? " just-done" : ""}`,
-    "data-status": t.status,
-    "data-kind": st.kind,
-    "data-key": it.id,
-    "data-path": t.path,
-    "data-layer": String(it.layer),
-    style: `left:${L.colX[it.layer]}px;top:${it.y - it.h / 2}px;width:${L.colW[it.layer]}px;height:${it.h}px`,
-    title: t.title,
-    "aria-label": spoken,
-    onclick: () => actions.open(t.path),
-  }, [
-    el("span", { class: "node-top" }, [
-      el("span", { class: `node-glyph${done ? " node-check" : ""}` }, [glyph(st.kind, 14)]),
-      el("span", { class: "node-n" }, [num(t.n)]),
-      el("span", { class: "node-state" }, [st.kind === "waiting" && st.open.length === 1 ? shortState(st) : KIND_LABEL[st.kind]]),
+    class: `${desktop ? "node" : "list-node"}${done ? " just-done" : ""}`,
+    "data-status": desktop ? status : null,
+    "data-kind": kind,
+    "data-key": id,
+    "data-path": path,
+    "data-layer": desktop ? String(layer) : null,
+    style: desktop ? `left:${L.colX[layer]}px;top:${y - h / 2}px;width:${L.colW[layer]}px;height:${h}px` : null,
+    title: desktop ? (objective ? `${title} — ${objective}` : title) : null,
+    "aria-label": desktop || objective ? spoken : null,
+    onclick: path ? () => actions.open(path) : () => reveal(id),
+  }, desktop ? [
+    el("span", { class: "node-top" }, [icon, numberLabel, el("span", { class: "node-state" }, [label])]),
+    el("span", { class: "node-title" }, [title]),
+    objectiveLabel,
+  ] : [
+    icon,
+    el("span", { class: "list-body" }, [
+      el("span", { class: "list-title" }, [numberLabel, number ? " " : null, title]),
+      el("span", { class: "list-sub" }, [listLabel ?? label]),
+      objectiveLabel,
     ]),
-    el("span", { class: "node-title" }, [t.title]),
   ]);
 }
 
@@ -107,64 +131,53 @@ function graphKeys(ev, L) {
 }
 
 // Phone: the same graph as an ordered list, indented by column.
-function graphList(issue, L) {
-  const { states } = issueIndex(issue);
-  const items = L.layers.flatMap((l) => l.filter((it) => !it.dummy));
-  return el("ol", { class: "graph-list" }, items.map((it) => {
-    const t = it.node.task;
-    const st = states.get(it.id);
-    const after = t.blockedBy.length && st.kind !== "waiting" ? ` · after ${t.blockedBy.map((b) => num(b)).join(", ")}` : "";
-    return el("li", { style: `--depth:${Math.min(it.layer, 4)}` }, [
-      el("button", {
-        type: "button",
-        class: `list-node${S.justDone.has(t.path) ? " just-done" : ""}`,
-        "data-kind": st.kind,
-        "data-key": it.id,
-        "data-path": t.path,
-        onclick: () => actions.open(t.path),
-      }, [
-        el("span", { class: `node-glyph${S.justDone.has(t.path) ? " node-check" : ""}` }, [glyph(st.kind, 14)]),
-        el("span", { class: "list-body" }, [
-          el("span", { class: "list-title" }, [el("span", { class: "node-n" }, [num(t.n)]), " ", t.title]),
-          el("span", { class: "list-sub" }, [shortState(st) + after]),
-        ]),
-      ]),
-    ]);
-  }));
+function graphList(items, presentation, reveal) {
+  return el("ol", { class: "graph-list" }, items.map((it) =>
+    el("li", { style: `--depth:${Math.min(it.layer, 4)}` }, [graphButton(it, presentation.get(it.id), reveal)])));
 }
 
-function graphBlock(issue) {
+function taskGraph(issue) {
   const tasks = (issue.tasks || []).filter((task) => task.n != null);
-  if (!tasks.length) {
+  const byId = new Map(tasks.map((task) => [key(task.n), task]));
+  return {
+    nodes: tasks.map((task) => ({
+      id: key(task.n),
+      order: Number(task.n),
+      title: task.title,
+      dependencies: task.blockedBy.map((blocker) => {
+        const id = key(blocker);
+        return { id, satisfied: byId.get(id)?.status === "done" };
+      }),
+      busLabel: `after ${num(task.n)}`,
+    })),
+    presentation: new Map(tasks.map((task) => [key(task.n), taskPresentation(issue, task)])),
+    empty: () => el("p", {}, ["No tasks yet. Add Markdown files under ", cmd(`issues/${issue.slug}/tasks/`), "."]),
+    cycle: (edges) => `Dependency cycle: ${edges.map((e) => `${num(e.to)} → ${num(e.from)}`).join(", ")} is not drawn. See Workspace check.`,
+  };
+}
+
+function graphBlock({ nodes, presentation, empty, cycle, topic }) {
+  if (!nodes.length) {
     graphPanel.dataset.overflow = "false";
     graphPanel.dataset.atEnd = "true";
-    return el("div", { class: "graph graph-empty" }, [
-      el("p", {}, [
-        "No tasks yet. Add Markdown files under ",
-        cmd(`issues/${issue.slug}/tasks/`), ".",
-      ]),
-    ]);
+    return el("div", { class: "graph graph-empty" }, [empty()]);
   }
+
+  const details = topic && el("div", { class: "roadmap-objective", role: "status" });
+  const reveal = (id) => {
+    const lesson = presentation.get(id);
+    details.replaceChildren(el("strong", {}, [lesson.title]), el("p", {}, [lesson.objective]));
+    details.scrollIntoView({ block: "nearest" });
+  };
 
   const cs = getComputedStyle(graphBody);
   const availW = Math.max(360, graphBody.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
   const availH = Math.max(220, graphBody.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 6);
-  const byId = new Map(tasks.map((task) => [key(task.n), task]));
-  const nodes = tasks.map((task) => ({
-    id: key(task.n),
-    order: Number(task.n),
-    title: task.title,
-    dependencies: task.blockedBy.map((blocker) => {
-      const id = key(blocker);
-      return { id, satisfied: byId.get(id)?.status === "done" };
-    }),
-    busLabel: `after ${num(task.n)}`,
-    task,
-  }));
   const L = layoutGraph(nodes, availW, availH);
+  const items = L.layers.flatMap((l) => l.filter((it) => !it.dummy));
   const canvas = el("div", { class: "graph-canvas", style: `width:${L.Wtot}px;height:${L.H}px` }, [
     graphSvg(L),
-    ...L.layers.flatMap((l) => l.filter((it) => !it.dummy)).map((it) => graphNode(issue, it, L)),
+    ...items.map((it) => graphButton(it, presentation.get(it.id), reveal, L)),
   ]);
   canvas.style.marginLeft = `${Math.max(0, Math.round((availW - L.Wtot) / 2))}px`;
   canvas.style.marginTop = `${Math.max(0, Math.round((availH - L.H) / 2))}px`;
@@ -181,17 +194,14 @@ function graphBlock(issue) {
 
   const scroll = el("div", { class: "graph-scroll", tabindex: "-1" }, [canvas]);
 
-  const notes = [];
-  if (L.back.length) {
-    notes.push(el("span", { class: "graph-warn" }, [
-      `Dependency cycle: ${L.back.map((e) => `${num(e.to)} → ${num(e.from)}`).join(", ")} is not drawn. See Workspace check.`,
-    ]));
-  }
-
-  const block = el("div", { class: "graph", "aria-label": "Task dependency graph" }, [
+  const block = el("div", {
+    class: topic ? "graph roadmap-graph" : "graph",
+    "aria-label": topic ? `${topic.title} lesson roadmap` : "Task dependency graph",
+  }, [
+    details,
     scroll,
-    graphList(issue, L),
-    ...(notes.length ? [el("p", { class: "graph-note" }, notes)] : []),
+    graphList(items, presentation, reveal),
+    L.back.length && cycle ? el("p", { class: "graph-note" }, [el("span", { class: "graph-warn" }, [cycle(L.back)])]) : null,
   ]);
 
   const measure = () => {
@@ -217,7 +227,7 @@ function graphSignature(issue) {
 }
 
 function updateGraphActive() {
-  const path = S.doc?.kind === "task" ? S.doc.path : null;
+  const path = ["task", "lesson"].includes(S.doc?.kind) ? S.doc.path : null;
   graphBody.querySelectorAll(".node, .list-node").forEach((n) => {
     const on = Boolean(path) && n.dataset.path === path;
     n.classList.toggle("is-active", on);
@@ -228,7 +238,8 @@ function updateGraphActive() {
 
 function renderGraph(force = false) {
   const issue = S.doc && ["spec", "task", "research"].includes(S.doc.kind) ? S.doc.issue : null;
-  if (!issue) {
+  const topic = roadmapForEntry(S.doc);
+  if (!issue && !topic) {
     work.dataset.panel = "off";
     work.dataset.view = "article";
     graphPanel.hidden = true;
@@ -238,6 +249,7 @@ function renderGraph(force = false) {
     return;
   }
   const wasOn = work.dataset.panel === "on";
+  if (topic && S.doc.kind === "lesson-topic") work.dataset.view = "graph";
   const graphView = work.dataset.view === "graph";
   work.dataset.panel = "on";
   graphPanel.hidden = !graphView;
@@ -248,7 +260,11 @@ function renderGraph(force = false) {
     return;
   }
 
-  const sig = graphSignature(issue);
+  const roadmap = topic && roadmapNodes(topic);
+  const sig = roadmap ? JSON.stringify([
+    "roadmap", topic.slug, topic.title, roadmap.nodes, [...roadmap.presentation.values()],
+    [...roadmap.presentation.values()].map(({ completionId }) => S.justDone.has(completionId)),
+  ]) : graphSignature(issue);
   if (!force && wasOn && sig === S.graphSig) {
     updateGraphActive();
     return;
@@ -257,7 +273,7 @@ function renderGraph(force = false) {
   const before = graphBody.querySelector(".graph-scroll");
   const left = before ? before.scrollLeft : 0;
   const top = graphBody.scrollTop;
-  graphBody.replaceChildren(graphBlock(issue));
+  graphBody.replaceChildren(graphBlock(roadmap || taskGraph(issue)));
   requestAnimationFrame(() => {
     const after = graphBody.querySelector(".graph-scroll");
     if (after) after.scrollLeft = left;

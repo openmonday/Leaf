@@ -196,6 +196,7 @@ button { font-family: inherit; color: inherit; }
 .glyph[data-kind="ready"] { color: var(--k-ready); }
 .glyph[data-kind="blocked"] { color: var(--k-blocked); }
 .glyph[data-kind="unknown"] { color: var(--k-unknown); }
+.glyph[data-kind="skipped"],
 .glyph[data-kind="dropped"] { color: var(--k-dropped); }
 
 .g-fill { fill: currentColor; }

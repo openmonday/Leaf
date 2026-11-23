@@ -40,14 +40,20 @@ function icon(active) {
   }, EDGES[active ? "exit" : "enter"].map((d) => svgEl("path", { d })));
 }
 
+export function setFullscreenLabel(button, label) {
+  const entry = buttons.get(button);
+  entry.label = label;
+  const text = `${mode === entry.target ? "Exit fullscreen" : "Fullscreen"} ${label}`;
+  button.title = text;
+  button.setAttribute("aria-label", text);
+}
+
 function sync() {
   for (const [button, { target, label }] of buttons) {
     const on = mode === target;
     button.replaceChildren(icon(on));
     button.setAttribute("aria-pressed", String(on));
-    const text = `${on ? "Exit fullscreen" : "Fullscreen"} ${label}`;
-    button.title = text;
-    button.setAttribute("aria-label", text);
+    setFullscreenLabel(button, label);
   }
 }
 

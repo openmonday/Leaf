@@ -86,7 +86,9 @@
 .node[data-kind="waiting"] .node-title { color: var(--ink-soft); }
 .node[data-kind="blocked"] { background: var(--node-blocked-bg); border-color: var(--ink); }
 .node[data-kind="unknown"] { background: var(--node-unknown-bg); border-color: var(--clay-strong); border-style: dashed; }
+.node[data-kind="skipped"],
 .node[data-kind="dropped"] { background: var(--node-dropped-bg); border-color: var(--line-strong); border-style: dashed; }
+.node[data-kind="skipped"] .node-title,
 .node[data-kind="dropped"] .node-title { color: var(--faint); text-decoration: line-through; text-decoration-color: var(--line-strong); }
 
 .node[data-kind="done"]:hover { background: var(--node-done-bg-hover); border-color: var(--node-done-border-hover); }
@@ -95,6 +97,7 @@
 .node[data-kind="waiting"]:hover { background: var(--node-waiting-bg-hover); border-color: var(--ink-soft); }
 .node[data-kind="blocked"]:hover { background: var(--node-blocked-bg-hover); border-color: var(--ink); }
 .node[data-kind="unknown"]:hover { background: var(--node-unknown-bg-hover); border-color: var(--clay-ink); }
+.node[data-kind="skipped"]:hover,
 .node[data-kind="dropped"]:hover { background: var(--node-dropped-bg-hover); border-color: var(--ink-soft); }
 
 .node.is-active,
@@ -234,3 +237,32 @@
 .list-node[data-kind="done"] .list-title { color: var(--ink-soft); }
 .list-node[data-kind="done"] .list-sub { color: var(--green-ink); }
 .list-node[data-kind="active"] .list-sub { color: var(--clay-ink); }
+
+/* Roadmap nodes add a compact objective preview without changing graph geometry. */
+.roadmap-graph .node { gap: 3px; padding-block: 7px; }
+.roadmap-graph .node-top { flex: none; }
+.roadmap-graph .node-title { --lines: 1; flex: none; overflow-wrap: anywhere; }
+.node-objective {
+  font: 400 12px/1.25 var(--sans-text);
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.node .node-objective {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.roadmap-graph .list-node.is-active { border-left-color: var(--ink); }
+.roadmap-graph .list-node[data-kind="skipped"] .list-title { text-decoration: line-through; }
+.roadmap-graph .list-node[data-kind="ready"] .list-sub { color: var(--ink); font-weight: 500; }
+.roadmap-objective:not(:empty) {
+  margin: var(--s4) 0 var(--s2);
+  max-width: 66ch;
+  padding: var(--s2) 0;
+  border-block: 1px solid var(--line);
+  background: var(--paper);
+  font: 400 14px/1.5 var(--sans-text);
+  overflow-wrap: anywhere;
+}
+.roadmap-objective p { margin: 0; }

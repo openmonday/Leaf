@@ -48,6 +48,7 @@ function glyph(kind, size = 14) {
     case "waiting":
       s.append(ring(" g-dash"));
       break;
+    case "skipped":
     case "dropped":
       s.append(ring(" g-dash"), svgEl("path", { d: "M5 8h6", class: "g-ring", fill: "none" }));
       break;

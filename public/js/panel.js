@@ -10,12 +10,14 @@ import { clamp } from "./graph-layout.js";
 import { actions } from "./actions.js";
 import { writeHash, writeTabHash } from "./hash.js";
 import {
-  exitFullscreenExcept, fullscreenButton, initFullscreen,
+  exitFullscreenExcept, fullscreenButton, initFullscreen, setFullscreenLabel,
 } from "./fullscreen.js";
 import {
   articlePanel, articleTools, graphPanel, graphTools, rail, railSplit,
   railTools, viewport, work,
 } from "./refs.js";
+
+import { roadmapForEntry } from "./lessons-topic.js";
 
 let graphToggle = null;
 let graphFs = null;
@@ -25,15 +27,21 @@ const graphView = () => work.dataset.view === "graph";
 function applyPanelChrome() {
   const available = work.dataset.panel === "on";
   const onGraph = available && graphView();
+  const roadmap = roadmapForEntry(S.doc);
+  const label = roadmap ? "lesson roadmap" : "task graph";
+  graphPanel.setAttribute("aria-label", roadmap ? "Lesson roadmap" : "Task graph");
   if (graphToggle) {
-    graphToggle.hidden = !available;
+    graphToggle.hidden = !available || (roadmap && S.doc.kind === "lesson-topic");
     graphToggle.setAttribute("aria-pressed", String(onGraph));
     graphToggle.setAttribute("aria-expanded", String(onGraph));
-    const text = onGraph ? "Show article" : "Show task graph";
+    const text = onGraph ? "Show article" : `Show ${label}`;
     graphToggle.title = text;
     graphToggle.setAttribute("aria-label", text);
   }
-  if (graphFs) graphFs.hidden = !onGraph;
+  if (graphFs) {
+    graphFs.hidden = !onGraph;
+    setFullscreenLabel(graphFs, label);
+  }
 }
 
 function graphIcon() {
