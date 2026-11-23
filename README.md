@@ -1,7 +1,8 @@
 # leaf
 
-A live, read-only view of a `.context` engineering workspace or any folder of
-Markdown. You write Markdown; the page follows. No dependencies, no build step:
+A live, read-only viewer for a `.context` engineering workspace, a `.lessons`
+learning collection, or any folder of Markdown. Edit the source files and the
+page follows. No dependencies, no build step:
 Node 18+ and plain HTML, CSS, and JavaScript. Markdown is rendered with vendored
 marked, highlighted with a vendored highlight.js build, and LaTeX math is
 rendered with vendored KaTeX that loads only when a document contains math.
@@ -20,6 +21,8 @@ npm test         # run the test suite
 leaf                                    # current folder
 leaf ~/notes                            # a Markdown library
 leaf .context                           # a workspace
+leaf .lessons                           # learning overview
+leaf .lessons/python                    # the Python roadmap
 leaf .context/issues                    # issues
 leaf .context/issues/demo               # that issue's spec
 leaf .context/issues/demo/tasks/cache-the-tree.md   # that task
@@ -41,13 +44,13 @@ skills manager: filled means opened, hollow means available.
 
 `leaf` decides the mode from the path. The workspace root (the folder that
 contains `.context/`), folders under `.context/`, and its documents open in the
-workspace view. Any other Markdown file opens as a Markdown library from its
-own folder. A task opens at its number route, which the page resolves from the
+workspace view. Target `.lessons/` or a path inside it to open Lessons. Other
+Markdown files open as a Markdown library from their own folder. A task opens at its number route, which the page resolves from the
 `# NN: Title` heading rather than the file name. `reference/` holds checkouts of
 other projects, so it is never scanned, listed, served, or counted: a path
 inside it opens as an ordinary Markdown library. With a file the browser opens
 automatically; pass `--no-open` to keep it closed. `--port`, `--host`, and
-`--quiet` work as expected.
+`--quiet` work as expected. `--check` scans without starting a server.
 
 By default, workspaces open on **Overview**, a Markdown file tree rooted at
 `.context/`: `GLOSSARY.md`, `AGENTS.md`, `issues/`, `map/`, and anything else
@@ -77,6 +80,34 @@ not `# NN: Title`, a duplicate task number, a missing or unknown status, a
 missing acceptance-criteria section, a dangling blocker, a dependency cycle, and
 record front matter that does not match the map format. A diagnostic never
 blanks the page.
+
+## Lessons
+
+```bash
+leaf .lessons                          # progress and what’s ready to learn
+leaf .lessons/python                   # one topic's roadmap
+leaf .lessons/python/loops/loops.md    # one article with its roadmap context
+leaf --check .lessons                  # counts and diagnostics; 1 on errors
+```
+
+Leaf reads topics from `.lessons/<topic>/`. A lesson article lives at
+`<topic>/<lesson>/<lesson>.md`; the optional `learner.md` at the root records
+what you know across topics. Each topic can have a `roadmap.json` written by
+the `roadmap` skill. The Overview shows progress and up to three ready lessons.
+A topic with a valid roadmap opens the same dependency graph used by Issues.
+A node opens its article if one exists, or shows its objective if it doesn't.
+On phones the graph becomes an indented list.
+
+`planned` lessons are **Ready** when their prerequisites are `done` or
+`skipped`, and **Waiting** otherwise. Skipped lessons remain on the roadmap
+and are counted separately from done or remaining lessons. The article strip
+shows where a lesson sits in the roadmap and links to readable neighbors and
+prerequisites. Topics without a usable roadmap still show their lesson files.
+When an existing lesson is marked done on disk, the view updates in place and
+announces it. Leaf never writes the roadmap or changes a status.
+
+Opening the project root doesn't automatically open Lessons. Target `.lessons`
+explicitly; it is not a tab inside the `.context` workspace.
 
 ## Map records
 
@@ -178,7 +209,7 @@ math and `$$...$$` or `\[...\]` on their own lines for display math.
 Formulas inside code spans and fenced blocks stay literal, and KaTeX loads
 lazily on the first document that needs it.
 
-Both modes still bind to `127.0.0.1` and have no authentication. Do not expose
+All modes bind to `127.0.0.1` and have no authentication. Do not expose
 them with `--host 0.0.0.0` on an untrusted network.
 
 ## Layout

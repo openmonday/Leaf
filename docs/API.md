@@ -1,6 +1,7 @@
 # leaf usage and API
 
-A live, read-only view of a `.context/` workspace or any folder of Markdown.
+A live, read-only view of a `.context/` workspace, a `.lessons/` learning
+collection, or any folder of Markdown.
 Edit the files in any editor; the page follows.
 
 ```text
@@ -47,6 +48,9 @@ The CLI follows these conventions:
 npm link                                # once, makes `leaf` global
 leaf                                    # current folder
 leaf .context                           # workspace view
+leaf .lessons                           # Lessons Overview
+leaf .lessons/python                    # a topic roadmap
+leaf --check .lessons                   # check without starting a server
 leaf .context/issues                    # issues
 leaf .context/map                       # map records
 leaf .context/GLOSSARY.md               # the glossary
@@ -65,6 +69,7 @@ The target decides the mode:
 | `GLOSSARY.md`, `map/**/*.md`, an issue spec or research report, or a task | workspace |
 | any other Markdown file under `.context/` | workspace, Overview route |
 | a folder or file under `.context/reference/` | library from its own folder |
+| `.lessons/`, or a folder or file beneath it | standalone Lessons, rooted at `.lessons/` |
 | any other Markdown file | library from its own folder |
 | another non-Markdown file | error |
 
@@ -75,7 +80,8 @@ record, `.context/issues/<slug>` → spec), and the workspace root opens on its
 Overview file tree. Reference checkouts are repositories, not workspace
 content, so they open as ordinary Markdown libraries. With a file the browser
 opens automatically. Options: `--no-open`, `--port <n>`, `--host <addr>`,
-`--quiet`.
+`--quiet`. `--check` scans the selected mode and exits without opening a
+browser or starting a server.
 
 For development without the global link:
 
@@ -84,6 +90,7 @@ npm start                               # local workspace, http://127.0.0.1:7777
 npm run check                           # scan once, print diagnostics, exit 1 on errors
 npm test                                # run the test suite
 node src/serve.mjs --docs ~/notes --open
+node src/serve.mjs --lessons .lessons --check
 ```
 
 Use the same viewer for every project: run `leaf /path/to/project` or point
@@ -144,8 +151,7 @@ request, so a browser reload applies the change.
 
 ## Hash routes
 
-The open document is in the URL fragment, so views can be bookmarked and shared
-with yourself.
+The URL fragment identifies the open view or document, so it can be bookmarked.
 
 | Route | Document |
 | --- | --- |
@@ -158,7 +164,11 @@ with yourself.
 | `#/issues/<issue>` | issue spec |
 | `#/issues/<issue>/research` | the issue's research report |
 | `#/issues/<issue>/<n>` | task `<n>` of that issue |
-| `#/docs/<path>` | a document in a Markdown library |
+| `#/docs/<path>` | a document in a Markdown library or loose Markdown in Lessons |
+| `#/lessons` | Lessons Overview |
+| `#/lessons/<topic>` | roadmap, first lesson if no usable roadmap, or topic empty state |
+| `#/lessons/<topic>/<lesson>` | a lesson article, including one outside the roadmap |
+| `#/lessons/learner.md` | learner profile (distinct from the `learner` topic) |
 
 ## Read-only API
 
@@ -195,15 +205,20 @@ tree contains only Markdown: `reference/` is excluded, and directories have
 
 `/api/doc` and `/api/raw` read one Markdown document. `/api/asset` serves
 allowlisted local assets (images, PDFs, media) beside a document, confined to
-the root; in workspace mode it refuses every path below `reference/`. Both
-routes reject traversal, symlink escapes, and oversized files.
+the selected root. In workspace mode the read routes exclude `reference/`.
+Document and asset reads reject paths outside the root, including symlink
+escapes, and reject oversized files. Lessons serves local SVG diagrams and
+raw roadmap JSON through `/api/asset`, not through the Markdown routes.
 
 ## Live updates
 
 `/api/events` fires when the watcher sees a file change. The page rescans,
 updates the open document and rail, and redraws the task graph when it is open.
 A task that just reached `done` is animated: the rail dot pulses, the graph node
-shows a check, and a toast names the task. No reload, no polling.
+shows a check, and a toast names the task. Lessons updates its Overview, rail,
+roadmap, and open article the same way. An existing lesson moving from `planned`
+or `skipped` to `done` animates and is announced; a first load or recovery
+from malformed JSON does not announce past completions. No reload, no polling.
 
 ## Markdown libraries
 
@@ -225,9 +240,71 @@ media load through the asset route. LaTeX math is rendered locally with KaTeX.
 multiline blocks. Code spans and fenced blocks are left literal. The KaTeX
 bundle and fonts load only for a document that contains a math delimiter.
 
+## Lessons
+
+The served root is the nearest targeted `.lessons/`, not the project root.
+A topic is a top-level kebab-case folder. An optional `roadmap.json` is its
+single source of lesson status. Articles remain Markdown; loose Markdown in
+Lessons is still readable. A canonical article is `<topic>/<slug>/<slug>.md`.
+
+A minimal roadmap looks like this:
+
+```json
+{
+  "title": "Python iteration",
+  "goal": "Write generator pipelines over large inputs",
+  "lessons": [
+    {
+      "slug": "loops",
+      "title": "Loops",
+      "objective": "Explain the iteration protocol",
+      "requires": [],
+      "status": "planned"
+    }
+  ]
+}
+```
+
+Titles, goal and objectives are nonblank. `lessons` is nonempty, slugs are
+unique kebab-case within a topic, and `requires` names only earlier entries.
+`planned` derives **Ready** when every prerequisite is `done` or `skipped`,
+otherwise **Waiting**. `done` and `skipped` are distinct; a file alone never
+changes an entry’s status.
+
+`/api/tree` in Lessons has `ok`, `mode: "lessons"`, `root`, `name`, `learner`,
+`topics`, `files`, and `diagnostics`. `learner` is a document summary or `null`;
+`files` is a flat array of summaries (`path`, `title`, `mtime`). Each topic has:
+
+| Field | Meaning |
+| --- | --- |
+| `slug`, `title`, `goal` | Folder slug, roadmap title (otherwise folder-derived), and goal or `null` |
+| `roadmapPath` | Root-relative path if present, even when invalid; `null` if absent |
+| `progress` | `done`, `skipped`, `total`; total is all planned entries or the count of articles when no roadmap is usable |
+| `lessons` | Roadmap order, with `slug`, `title`, `objective`, `requires`, `status`, `state`, and article `path` or `null` |
+| `others` | Canonical article summaries with `slug` not listed in a usable roadmap |
+
+`state` is `done`, `skipped`, `ready`, `waiting`, or `unknown`. Invalid JSON,
+wrong structure, duplicates, or invalid prerequisites give an error and leave
+`lessons` empty; the topic’s articles remain under `others`. Unknown fields,
+unknown status, and a `done` entry missing its article give warnings. Unknown
+fields are ignored; only an invalid status becomes `unknown`. Warnings do not
+make `leaf --check .lessons` fail. The separate roadmap writer’s checker can
+reject what Leaf warns about; the viewer stays usable while files are being edited.
+
+### Mode boundaries
+
+Mode selection happens before the shell scans a root. The server selects
+its scanner, read policy, and summary functions as a group; the same HTTP,
+watcher, and lifecycle handle each group. In the browser, Lessons owns its
+routes, entries and topic/lesson UI. The Markdown pipeline, live transport,
+panel controls, and dependency layout stay shared. The graph takes ordered
+nodes and prerequisite edges with explicit satisfaction; each domain owns
+what a satisfied edge means. This is composition of functions, not a viewer
+class hierarchy or a plugin API.
+
 ## Diagnostics
 
-`npm run check` (or `node src/serve.mjs --check --docs <dir>`) scans once,
+`leaf --check <path>` (or `npm run check` for the workspace) scans once,
 prints a summary, and exits 1 when a diagnostic has severity `error`. The page
 also shows diagnostics in the rail. A malformed document is a diagnostic, not a
 render failure: it still shows what it can.

@@ -2,7 +2,7 @@
   "name": "leaf",
   "version": "0.1.0",
   "private": true,
-  "description": "A live, read-only view of a .context workspace or a Markdown docs folder.",
+  "description": "A live, read-only viewer for .context workspaces, .lessons collections, and Markdown libraries.",
   "type": "module",
   "bin": {
     "leaf": "./src/leaf.mjs"
