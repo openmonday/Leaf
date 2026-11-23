@@ -275,6 +275,9 @@ function taskSignature(issue) {
 
 function treeSignature(tree) {
   if (!tree) return "";
+  if (tree.mode === "lessons") {
+    return JSON.stringify([tree.learner, tree.topics, tree.files, tree.diagnostics]);
+  }
   if (tree.mode === "docs") {
     return JSON.stringify((tree.sections || []).map((s) => [s.key, s.kind, s.firstPath, docsPaths(s.tree)]));
   }

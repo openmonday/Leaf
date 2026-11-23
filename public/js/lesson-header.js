@@ -3,9 +3,7 @@
 import { el, glyph } from "./dom.js";
 import { lessonArticleHash, lessonTopicHash } from "./lessons.js";
 
-const STATE = {
-  done: "Done", skipped: "Skipped", ready: "Ready", waiting: "Waiting", unknown: "Unknown status",
-};
+import { LESSON_STATE_LABEL } from "./lessons-progress.js";
 
 function step(topic, lesson, direction) {
   if (!lesson) return null;
@@ -45,8 +43,8 @@ function renderLessonHeader(entry, heading) {
     el("div", { class: "status-main" }, [
       el("p", { class: "status-line" }, [
         el("span", { class: "status-glyph" }, [glyph(lesson.state, 18)]),
-        el("strong", { class: "status-word" }, [STATE[lesson.state]]),
-        el("span", { class: "status-raw", title: "As written in roadmap.json" }, [`Status: ${lesson.status}`]),
+        el("strong", { class: "status-word" }, [LESSON_STATE_LABEL[lesson.state]]),
+        el("span", { class: "status-raw", title: "Roadmap status" }, [`Status: ${lesson.status}`]),
       ]),
       el("p", { class: "status-say lesson-objective" }, [lesson.objective]),
       requirements.length ? el("dl", { class: "rels" }, [

@@ -1,6 +1,6 @@
 /* Open a document, render it, and preserve scroll when appropriate. */
 
-import { S, entryForPath, narrow } from "./state.js";
+import { S, entryForPath, hashForEntry, lessonsMode, narrow } from "./state.js";
 import { api } from "./api.js";
 import { writeHash } from "./hash.js";
 import { actions } from "./actions.js";
@@ -8,10 +8,11 @@ import { noteNavigation } from "./fullscreen.js";
 import { articlePanel, graphPanel, scroller } from "./refs.js";
 import { isLessonsPage } from "./lessons.js";
 
-function settleView(entry, opts, top) {
+function settleView(entry, opts, top, pageTop) {
   if (opts.keepScroll) {
     scroller.style.scrollBehavior = "auto";
     scroller.scrollTop = top;
+    if (pageTop != null) window.scrollTo({ top: pageTop, behavior: "instant" });
     requestAnimationFrame(() => { scroller.style.scrollBehavior = ""; });
   } else {
     scroller.scrollTop = 0;
@@ -45,6 +46,7 @@ async function loadEntry(entry, opts = {}) {
     return;
   }
   const top = scroller.scrollTop;
+  const pageTop = opts.keepScroll && lessonsMode() && narrow() ? window.scrollY : null;
   if (isLessonsPage(entry)) {
     // Overview and roadmaps are tree views, not placeholder Markdown files.
     S.doc = entry;
@@ -60,6 +62,7 @@ async function loadEntry(entry, opts = {}) {
       // Same document, same bytes: keep the DOM and only refresh tree-derived refs.
       S.doc = {
         ...S.doc,
+        ...entry,
         issue: entry.issue || S.doc.issue,
         task: entry.task || S.doc.task,
         record: entry.record || S.doc.record,
@@ -76,13 +79,21 @@ async function loadEntry(entry, opts = {}) {
     actions.showArticle();
   }
   await actions.render();
-  if (seq === loadSeq) settleView(entry, opts, top);
+  if (seq === loadSeq) settleView(entry, opts, top, pageTop);
 }
 
 const open = (path, opts = {}) => {
   const entry = entryForPath(path);
   if (!entry) return loadEntry(null, opts);
-  return loadEntry(opts.tab ? { ...entry, tab: opts.tab } : entry, opts);
+  const next = opts.tab ? { ...entry, tab: opts.tab } : entry;
+  if (lessonsMode() && !opts.silent) {
+    const hash = hashForEntry(next);
+    if (location.hash !== hash) {
+      location.hash = hash;
+      return;
+    }
+  }
+  return loadEntry(next, opts);
 };
 
 export { loadEntry, open };

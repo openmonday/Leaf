@@ -1,6 +1,6 @@
 /* Live status, toasts, SSE-driven refreshes, and scroll-preserving reloads. */
 
-import { S, entryForPath, treeSignature } from "./state.js";
+import { S, entryForPath, hashForEntry, lessonsMode, treeSignature } from "./state.js";
 import { defaultEntry, readHash } from "./hash.js";
 import { el } from "./dom.js";
 import { actions } from "./actions.js";
@@ -8,7 +8,7 @@ import { live } from "./refs.js";
 
 function setLive(state) {
   live.dataset.state = state;
-  const target = S.tree?.mode === "docs" ? "docs" : ".context";
+  const target = lessonsMode() ? ".lessons" : S.tree?.mode === "docs" ? "docs" : ".context";
   live.title = state === "up"
     ? `Live: watching ${target}. Changes made by you or an agent appear here on their own.`
     : state === "stale"
@@ -47,6 +47,18 @@ function scheduleRefresh() {
     const before = treeSignature(S.tree);
     if (!(await actions.refreshTree())) return;
     const changed = before !== treeSignature(S.tree);
+
+    if (lessonsMode()) {
+      const entry = readHash().entry;
+      const sameView = S.doc?.kind === entry.kind && S.doc.path === entry.path
+        && S.doc.topic?.slug === entry.topic?.slug;
+      await actions.loadEntry(entry, {
+        silent: location.hash === hashForEntry(entry),
+        keepScroll: sameView,
+        force: changed,
+      });
+      return;
+    }
 
     if (!S.doc) {
       const entry = readHash()?.entry || defaultEntry();

@@ -377,7 +377,7 @@ function diagnosticBlock() {
       ]);
     })),
     el("p", { class: "diag-hint" }, [
-      lessonsMode() ? "Fix the file and reload. " : "Fix the file and this updates by itself. ",
+      "Fix the file and this updates by itself. ",
       cmd(lessonsMode() ? "leaf --check .lessons" : docsMode() ? "leaf check --docs <dir>" : "leaf check"),
       " prints the same list.",
     ]),
@@ -399,7 +399,7 @@ function revealActive() {
 function renderRail() {
   if (lessonsMode()) {
     railLabel.textContent = "Lessons";
-    railBody.replaceChildren(renderLessonsRail(S.tree, hashForEntry(S.doc)));
+    railBody.replaceChildren(renderLessonsRail(S.tree, hashForEntry(S.doc), S.justDone));
     const diag = diagnosticBlock();
     if (diag) railBody.append(diag);
     requestAnimationFrame(revealActive);

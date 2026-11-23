@@ -1,6 +1,7 @@
 /* Topic fallback and the Lessons adapter for the shared dependency graph. */
 
 import { el } from "./dom.js";
+import { LESSON_STATE_LABEL, lessonCompletionId } from "./lessons-progress.js";
 
 function renderLessonTopic(topic) {
   return [
@@ -21,8 +22,6 @@ function roadmapForEntry(entry) {
   return null;
 }
 
-const LABELS = { done: "Done", ready: "Ready", waiting: "Waiting", skipped: "Skipped", unknown: "Unknown" };
-
 function roadmapNodes(topic) {
   const satisfied = new Set(topic.lessons.filter(({ status }) => status === "done" || status === "skipped").map(({ slug }) => slug));
   const nodes = topic.lessons.map(({ slug, title, requires }, order) => ({
@@ -32,10 +31,10 @@ function roadmapNodes(topic) {
     dependencies: requires.map((id) => ({ id, satisfied: satisfied.has(id) })),
   }));
   const presentation = new Map(topic.lessons.map(({ slug, title, state, status, objective, path }) => {
-    const label = LABELS[state];
+    const label = LESSON_STATE_LABEL[state];
     return [slug, {
       title, kind: state, status, path, objective, label,
-      completionId: `lesson:${topic.slug}/${slug}`,
+      completionId: lessonCompletionId(topic, slug),
       spoken: `${title} — ${label}. ${objective} ${path ? "Open lesson article." : "Show objective (no article)."}`,
     }];
   }));

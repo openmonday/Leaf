@@ -14,7 +14,7 @@ import { renderRail } from "./js/rail.js";
 import { renderGraph } from "./js/graph.js";
 import { initPanel, initRailSplit, showArticle, showGraph } from "./js/panel.js";
 import { initTheme } from "./js/theme.js";
-import { live, tabs } from "./js/refs.js";
+import { tabs } from "./js/refs.js";
 
 Object.assign(actions, {
   open,
@@ -78,9 +78,7 @@ async function boot() {
     await render();
     writeTabHash(S.tab);
   }
-  // Lessons refresh will re-resolve the active route, not just a document path.
-  if (lessonsMode()) live.hidden = true;
-  else connectEvents();
+  connectEvents();
 }
 
 window.addEventListener("hashchange", async () => {
