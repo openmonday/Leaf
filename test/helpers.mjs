@@ -103,3 +103,23 @@ export function slugify(title) {
 export async function writeTask(dir, n, title, status, blockedBy, body) {
   await writeFile(path.join(dir, `${slugify(title)}.md`), task(n, title, status, blockedBy, body));
 }
+
+export function lesson(slug, status = "planned", requires = []) {
+  return { slug, title: slug, objective: `Learn ${slug}`, requires, status };
+}
+
+export async function makeLessons(t) {
+  const root = await mkdtemp(path.join(os.tmpdir(), "leaf-lessons-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const lessonsRoot = path.join(root, ".lessons");
+  await mkdir(lessonsRoot);
+  const put = async (rel, text = "# Document\n") => {
+    const file = path.join(lessonsRoot, rel);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, text);
+  };
+  const roadmap = (topic, entries, extra = {}) => put(`${topic}/roadmap.json`, JSON.stringify({
+    title: `${topic} roadmap`, goal: "Master this topic", lessons: entries, ...extra,
+  }));
+  return { root, lessonsRoot, put, roadmap };
+}

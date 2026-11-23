@@ -1,4 +1,6 @@
 /* Startup and --check summaries, plus the startup file list. */
+import { LEARNER_PATH } from "../lib/lessons/layout.mjs";
+
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const natural = (a, b) => collator.compare(a, b);
 
@@ -16,6 +18,16 @@ export function reportDocs(tree) {
   const docs = tree.sections.reduce((n, s) => n + s.count, 0);
   const errors = tree.diagnostics.filter((d) => d.severity === "error").length;
   return { sections, docs, errors, diagnostics: tree.diagnostics.length };
+}
+
+export function reportLessons(tree) {
+  const progress = tree.topics.reduce((sum, { progress }) => ({
+    lessons: sum.lessons + progress.total,
+    done: sum.done + progress.done,
+    skipped: sum.skipped + progress.skipped,
+  }), { lessons: 0, done: 0, skipped: 0 });
+  const errors = tree.diagnostics.filter((d) => d.severity === "error").length;
+  return { topics: tree.topics.length, docs: tree.files.length, ...progress, errors, diagnostics: tree.diagnostics.length };
 }
 
 function walkDocs(nodes, out) {
@@ -56,9 +68,22 @@ function activePath(tree, hash) {
   const route = String(hash || "").split("?")[0];
   if (!route) return null;
 
-  if (tree.mode === "docs") {
+  if (tree.mode === "docs" || (tree.mode === "lessons" && route.startsWith("#/docs/"))) {
     const match = route.match(/^#\/docs\/(.+)$/);
     return match ? match[1].split("/").map(decodeSegment).join("/") : null;
+  }
+
+  if (tree.mode === "lessons") {
+    if (route === `#/lessons/${LEARNER_PATH}`) return tree.learner?.path ?? null;
+    const match = route.match(/^#\/lessons\/([^/]+)(?:\/([^/]+))?$/);
+    if (!match) return null;
+    const topic = tree.topics.find(({ slug }) => slug === decodeSegment(match[1]));
+    if (!topic) return null;
+    if (match[2]) {
+      const slug = decodeSegment(match[2]);
+      return [...topic.lessons, ...topic.others].find((item) => item.slug === slug)?.path ?? null;
+    }
+    return topic.lessons.length ? null : topic.others[0]?.path ?? null;
   }
 
   if (route.startsWith("#/overview/")) {
@@ -86,7 +111,8 @@ function activePath(tree, hash) {
 
 /** Every Markdown file the scanner found, with the currently opened one marked. */
 export function detectedFiles(tree, hash = "") {
-  const paths = tree.mode === "docs" ? docsPaths(tree) : contextPaths(tree);
+  const paths = tree.mode === "lessons" ? tree.files.map(({ path }) => path)
+    : tree.mode === "docs" ? docsPaths(tree) : contextPaths(tree);
   const opened = activePath(tree, hash);
   return [...new Set(paths)]
     .sort(natural)

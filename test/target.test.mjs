@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { resolveTarget } from "../src/cli/target.mjs";
+import { makeLessons } from "./helpers.mjs";
+
 
 async function makeTree(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), "leaf-target-"));
@@ -95,4 +97,65 @@ test("unsupported targets fail with a readable message", async (t) => {
 
   await assert.rejects(resolveTarget("missing.md", root), /no such file or folder/);
   await assert.rejects(resolveTarget("README.txt", root), /not a Markdown file/);
+});
+
+test("Lessons targets use the nearest Lessons root, and canonical hashes", async (t) => {
+  const { root, lessonsRoot, put } = await makeLessons(t);
+  await put("python/generators/generators.md");
+  await put("python/generators/diagram.svg", "<svg/>");
+  await put("python/generators/lab/input.txt");
+  await put("python/generators/lab/Read me.markdown");
+  await put("python/roadmap.json", "{}");
+  await put("python/unfinished/diagram.svg");
+  await put("learner.md");
+  await put("logo.svg");
+  await put("nested/.lessons/other/other/other.md");
+  await put("nested/.notes/intro.md");
+
+  assert.equal((await resolveTarget(".", root)).mode, "docs");
+  await mkdir(path.join(root, ".context"));
+  await writeFile(path.join(root, ".context/GLOSSARY.md"), "# Glossary\n");
+  assert.equal((await resolveTarget(".", root)).mode, "context");
+  assert.deepEqual(await resolveTarget(".lessons", root), {
+    mode: "lessons", root: lessonsRoot, dataDir: lessonsRoot, route: "#/lessons", file: false,
+  });
+  for (const [rel, route] of Object.entries({
+    python: "#/lessons/python",
+    "python/generators": "#/lessons/python/generators",
+    "python/generators/generators.md": "#/lessons/python/generators",
+    "python/generators/diagram.svg": "#/lessons/python/generators",
+    "python/generators/lab": "#/lessons/python/generators",
+    "python/generators/lab/input.txt": "#/lessons/python/generators",
+    "python/generators/lab/Read me.markdown": "#/docs/python/generators/lab/Read%20me.markdown",
+    "python/roadmap.json": "#/lessons/python",
+    "python/unfinished/diagram.svg": "#/lessons/python",
+    "learner.md": "#/lessons/learner.md",
+    "logo.svg": "#/lessons",
+  })) {
+    const target = await resolveTarget(`.lessons/${rel}`, root);
+    assert.equal(target.mode, "lessons", rel);
+    assert.equal(target.route, route, rel);
+  }
+  const nested = await resolveTarget(".lessons/nested/.lessons/other/other/other.md", root);
+  assert.equal(nested.root, path.join(lessonsRoot, "nested/.lessons"));
+  assert.equal(nested.route, "#/lessons/other/other");
+  await mkdir(path.join(root, ".notes"));
+  assert.equal((await resolveTarget(".notes", root)).mode, "docs");
+});
+
+test("Lessons targets do not let an escaped path select a different content root", async (t) => {
+  const { root, lessonsRoot } = await makeLessons(t);
+  const outside = path.join(root, "outside.md");
+  await writeFile(outside, "# Outside\n");
+  await symlink(outside, path.join(lessonsRoot, "escaped.md"));
+  await assert.rejects(resolveTarget(".lessons/escaped.md", root), /outside .*\.lessons/);
+});
+
+test("explicit Lessons folders in reference checkouts remain libraries", async (t) => {
+  const root = await makeTree(t);
+  const lessons = ".context/reference/other/.lessons";
+  await mkdir(path.join(root, lessons));
+  await writeFile(path.join(root, lessons, "learner.md"), "# Profile\n");
+  assert.equal((await resolveTarget(lessons, root)).mode, "docs");
+  assert.equal((await resolveTarget(`${lessons}/learner.md`, root)).route, "#/docs/learner.md");
 });

@@ -12,6 +12,7 @@ export function usage() {
 
   --root <dir>    .context workspace root (default: walk up from cwd)
   --docs <dir>    serve a folder as a Markdown library
+  --lessons <dir> serve a Lessons root
   --hash <route>  initial hash route, e.g. "#/issues/demo/2"
   --port <n>      port to listen on (default: 7777, falls forward)
   --host <addr>   bind address (default: 127.0.0.1)
@@ -21,7 +22,7 @@ export function usage() {
   -h, --help      show this help`);
 }
 
-const VALUE_OPTIONS = new Set(["root", "docs", "hash", "port", "host"]);
+const VALUE_OPTIONS = new Set(["root", "docs", "lessons", "hash", "port", "host"]);
 const BOOLEAN_OPTIONS = new Set(["open", "check", "quiet"]);
 
 function fail(message) {
@@ -32,7 +33,7 @@ function fail(message) {
 
 export function parseArgs(argv) {
   const opts = {
-    root: null, docs: null, hash: "", port: 7777, host: "127.0.0.1",
+    root: null, docs: null, lessons: null, hash: "", port: 7777, host: "127.0.0.1",
     open: false, check: false, quiet: false,
   };
 
@@ -66,5 +67,6 @@ export function parseArgs(argv) {
       fail(`unknown option "--${name}"`);
     }
   }
+  if (opts.lessons && (opts.root || opts.docs)) fail("--lessons cannot be combined with --root or --docs");
   return opts;
 }

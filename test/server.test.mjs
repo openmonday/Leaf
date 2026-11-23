@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import http from "node:http";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createRequestHandler } from "../src/server/http.mjs";
-import { makeWorkspace } from "./helpers.mjs";
+import { lesson, makeLessons, makeWorkspace } from "./helpers.mjs";
 
 async function listen(t, workspace, publicDir, mode = "context") {
   const nav = { order: ["issues", "glossary", "map"], hidden: ["map"], default: "issues" };
@@ -13,6 +13,8 @@ async function listen(t, workspace, publicDir, mode = "context") {
     mode,
     workspace,
     docsRoot: null,
+    lessonsRoot: mode === "lessons" ? workspace : null,
+
     publicDir,
     clients: new Set(),
     getNav: async () => nav,
@@ -85,4 +87,56 @@ test("the viewer serves vendored KaTeX fonts", async (t) => {
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("content-type"), "font/woff2");
   assert.deepEqual(Buffer.from(await res.arrayBuffer()), body);
+});
+
+test("Lessons uses the read-only routes and confines documents, diagrams, and roadmaps", async (t) => {
+  const { root, lessonsRoot, put, roadmap } = await makeLessons(t);
+  await put("learner.md", "# Learner\n");
+  await put("python/intro/intro.md", "# Introduction\n");
+  await put("python/intro/figure.svg", "<svg/>");
+  await roadmap("python", [lesson("intro", "done")]);
+  await writeFile(path.join(root, "outside.md"), "# Outside\n");
+  await writeFile(path.join(root, "outside.svg"), "<svg/>");
+  for (const ext of ["md", "svg"]) {
+    await symlink(path.join(root, `outside.${ext}`), path.join(lessonsRoot, `linked.${ext}`));
+  }
+  const base = await listen(t, lessonsRoot, lessonsRoot, "lessons");
+  const read = (route, rel, opts) => fetch(`${base}/api/${route}?${new URLSearchParams({ path: rel })}`, opts);
+
+  const response = await fetch(`${base}/api/tree`);
+  assert.equal(response.status, 200);
+  const tree = await response.json();
+  assert.equal(tree.mode, "lessons");
+  assert.equal(tree.nav, undefined);
+  assert.equal(tree.learner.path, "learner.md");
+  assert.deepEqual(tree.files.map(({ path }) => path), ["learner.md", "python/intro/intro.md"]);
+  assert.deepEqual(tree.topics, [{
+    slug: "python", title: "python roadmap", goal: "Master this topic", roadmapPath: "python/roadmap.json",
+    progress: { done: 1, skipped: 0, total: 1 }, lessons: [{
+      ...lesson("intro", "done"), state: "done", path: "python/intro/intro.md",
+    }], others: [],
+  }]);
+  assert.deepEqual(tree.diagnostics, []);
+
+  const doc = await read("doc", "python/intro/intro.md");
+  assert.equal(doc.status, 200);
+  assert.equal((await doc.json()).md, "# Introduction\n");
+  assert.equal(await (await read("raw", "learner.md")).text(), "# Learner\n");
+  const svg = await read("asset", "python/intro/figure.svg", { method: "HEAD" });
+  assert.equal(svg.status, 200);
+  assert.equal(svg.headers.get("content-type"), "image/svg+xml");
+  assert.equal(await svg.text(), "");
+  const json = await read("asset", "python/roadmap.json");
+  assert.match(json.headers.get("content-type"), /^application\/json/);
+  assert.equal((await json.json()).lessons[0].status, "done");
+  assert.equal((await read("doc", "python/roadmap.json")).status, 404);
+
+  for (const rel of ["../outside.md", "linked.md", path.join(root, "outside.md")]) {
+    assert.equal((await read("doc", rel)).status, 404, rel);
+    assert.equal((await read("raw", rel)).status, 404, rel);
+  }
+  for (const rel of ["../outside.svg", "linked.svg", path.join(root, "outside.svg")]) {
+    assert.equal((await read("asset", rel)).status, 404, rel);
+  }
+  assert.equal((await read("asset", "python/roadmap.json", { method: "PUT" })).status, 405);
 });
