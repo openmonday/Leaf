@@ -104,3 +104,6 @@
   font: 400 14px/1.5 var(--sans-text);
 }
 
+
+/* A roadmap objective is prose, not a row of task chips. */
+.status-say.lesson-objective { display: block; overflow-wrap: anywhere; }
