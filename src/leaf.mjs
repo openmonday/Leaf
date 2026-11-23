@@ -2,11 +2,9 @@
 /* leaf — open a Markdown file or folder in the live page, and manage the
  * servers started by earlier invocations.
  *
- * The page decides what it is looking at: a `.context` workspace when the
- * target is the workspace root or lives under `.context/`, otherwise a
- * Markdown library.
- * With a file target, the matching document opens in the browser. The viewer
- * is read-only: edit the Markdown and the page follows.
+ * Targets open in Context Workspace, Lessons, or a Markdown library. With a
+ * file target, the browser opens the matching document. The viewer is
+ * read-only: edit the source files and the page follows.
  */
 import os from "node:os";
 import path from "node:path";
@@ -29,10 +27,10 @@ const HELP = `Usage:
   leaf config [command]
   leaf help [command]
 
-Open a Markdown file or folder in the live page. Folders under .context, the
-workspace root, and the glossary, map records, and issues open the workspace
-view. Any Markdown file outside .context, or inside .context/reference, opens
-as a library from its own folder. With a file, the browser opens that
+Open a Markdown file or folder in the live page. Target .lessons or a path
+inside it to see Lessons. The workspace root and its .context files and folders
+open the workspace view. Other Markdown files and folders, including explicit
+reference checkouts, open as libraries. With a file, the browser opens that
 document.
 
 Commands:
@@ -48,6 +46,7 @@ Open options:
   --open             Open the browser (default when path is a file)
   --no-open          Keep the browser closed
   --quiet            Suppress the startup report
+  --check            Scan once, report diagnostics, and exit 1 on errors
   -h, --help         Show this help
 
 A command name is always a command. To open a folder with the same name, use
@@ -235,12 +234,14 @@ async function runOpen(options, args) {
 
   const resolved = await resolveTarget(target ?? ".");
   const childArgs = [path.join(HERE, "serve.mjs")];
-  childArgs.push(resolved.mode === "context" ? "--root" : "--docs", resolved.root);
+  const rootFlag = { context: "--root", docs: "--docs", lessons: "--lessons" }[resolved.mode];
+  childArgs.push(rootFlag, resolved.root);
+  if (options.check) childArgs.push("--check");
   if (resolved.route) childArgs.push("--hash", resolved.route);
   if (options.port) childArgs.push("--port", String(options.port));
   if (options.host) childArgs.push("--host", options.host);
   if (options.quiet) childArgs.push("--quiet");
-  if (options.open ?? resolved.file) childArgs.push("--open");
+  if (!options.check && (options.open ?? resolved.file)) childArgs.push("--open");
 
   const child = spawn(process.execPath, childArgs, { stdio: "inherit" });
   child.on("exit", (code, signal) => process.exit(signal ? 130 : code ?? 0));

@@ -1,8 +1,6 @@
 /* HTTP routes for reads, live events, and static assets. */
-import { readDoc, scanWorkspace } from "../lib/scan.mjs";
-import { scanDocs } from "../lib/docs/scan.mjs";
-import { readDocsAsset, readDocsDoc } from "../lib/docs/read.mjs";
 import { readNav } from "../lib/config.mjs";
+import { selectServerMode } from "./mode.mjs";
 import { attachEventStream } from "./events.mjs";
 import { serveStatic } from "./static.mjs";
 
@@ -11,13 +9,11 @@ function json(res, code, body) {
   res.end(JSON.stringify(body));
 }
 
-export function createRequestHandler({ mode = "leaf", workspace, docsRoot, publicDir, clients, getNav = readNav }) {
-  const docs = mode === "docs";
-  const scan = docs ? () => scanDocs(docsRoot) : () => scanWorkspace(workspace);
-  const read = docs ? (rel) => readDocsDoc(docsRoot, rel) : (rel) => readDoc(workspace, rel);
-  // Reference checkouts are repositories, not part of the workspace page.
-  const assetRoot = docs ? docsRoot : workspace;
-  const assetOptions = docs ? {} : { deny: ["reference"] };
+export function createRequestHandler({
+  mode = "context", workspace, docsRoot, lessonsRoot, policy, publicDir, clients, getNav = readNav,
+}) {
+  const { scan, doc: read, asset: readAsset, nav } = policy
+    ?? selectServerMode(mode, mode === "docs" ? docsRoot : mode === "lessons" ? lessonsRoot : workspace);
 
   return async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
@@ -44,7 +40,7 @@ export function createRequestHandler({ mode = "leaf", workspace, docsRoot, publi
     if (route === "/api/tree") {
       try {
         const tree = await scan();
-        return json(res, 200, docs ? tree : { ...tree, nav: await getNav() });
+        return json(res, 200, nav ? { ...tree, nav: await getNav() } : tree);
       } catch (err) {
         return json(res, 500, { ok: false, error: String(err?.message || err) });
       }
@@ -68,7 +64,7 @@ export function createRequestHandler({ mode = "leaf", workspace, docsRoot, publi
       const rel = url.searchParams.get("path") || "";
       let asset = null;
       try {
-        asset = await readDocsAsset(assetRoot, rel, assetOptions);
+        asset = await readAsset(rel);
       } catch { /* fall through */ }
       if (!asset) return json(res, 404, { ok: false, error: "not found" });
       res.writeHead(200, {

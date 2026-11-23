@@ -12,6 +12,7 @@ const BOOLEAN_OPTIONS = new Map([
   ["open", ["open", true]],
   ["no-open", ["open", false]],
   ["quiet", ["quiet", true]],
+  ["check", ["check", true]],
   ["json", ["json", true]],
   ["all", ["all", true]],
   ["force", ["force", true]],
@@ -21,7 +22,7 @@ const BOOLEAN_OPTIONS = new Map([
 export const COMMANDS = new Set(["open", "list", "kill", "config", "help"]);
 
 const ALLOWED_OPTIONS = {
-  open: new Set(["port", "host", "open", "quiet", "help"]),
+  open: new Set(["port", "host", "open", "quiet", "check", "help"]),
   list: new Set(["json", "help"]),
   kill: new Set(["all", "force", "help"]),
   config: new Set(["help"]),
@@ -31,6 +32,7 @@ const ALLOWED_OPTIONS = {
 const OPTION_LABELS = {
   open: "--open or --no-open",
   quiet: "--quiet",
+  check: "--check",
   json: "--json",
   all: "--all",
   force: "--force",

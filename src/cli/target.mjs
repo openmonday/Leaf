@@ -1,14 +1,14 @@
 /* Resolve `leaf <path>` into a server mode, a root, and an initial hash route.
  *
- * The workspace view is for the `.context/` directory, folders under it, and
- * the Markdown files recorded there. Reference checkouts under
- * `.context/reference/` are repositories, so they open as Markdown libraries
- * instead. Any Markdown file outside `.context/` opens as a library from its
- * own folder.
+ * Targets under `.lessons/` open the Lessons view. The workspace view is for
+ * `.context/` and its documents, except for reference checkouts, which open as
+ * Markdown libraries. Other Markdown files open as libraries from their folder.
  */
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { CONTEXT_DIR, REFERENCE_DIR, isContextDir, isReferencePath } from "../lib/workspace.mjs";
+import { readDocsDoc } from "../lib/docs/read.mjs";
+import { articlePath, articleSlug, isSlug, LEARNER_PATH, LESSONS_DIR } from "../lib/lessons/layout.mjs";
 import { parseTask } from "../lib/tasks/parse.mjs";
 
 const DOC_RE = /\.(md|markdown)$/i;
@@ -72,6 +72,41 @@ async function findDataDir(target, isDir) {
   }
 }
 
+function inReferenceCheckout(abs) {
+  const parts = abs.split(path.sep);
+  return parts.some((part, i) => part === CONTEXT_DIR && parts[i + 1] === REFERENCE_DIR);
+}
+
+function findLessonsDir(target, isDir) {
+  let dir = isDir ? target : path.dirname(target);
+  for (;;) {
+    if (path.basename(dir) === LESSONS_DIR) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+async function lessonsRoute(root, real, isDir) {
+  const rel = toPosix(path.relative(root, real));
+  if (rel === ".." || rel.startsWith("../") || path.isAbsolute(rel)) {
+    throw fail("target is outside the .lessons directory");
+  }
+  const [topic, slug] = rel.split("/");
+  if (!isDir && DOC_RE.test(rel)) {
+    if (rel === LEARNER_PATH) return `#/lessons/${LEARNER_PATH}`;
+    if (articleSlug(rel)) return `#/lessons/${topic}/${slug}`;
+    return `#/docs/${encodeDocPath(rel)}`;
+  }
+  if (!isSlug(topic) || (!isDir && !slug)) return "#/lessons";
+  if (isSlug(slug)) {
+    const candidate = articlePath(topic, slug);
+    const doc = await readDocsDoc(root, candidate).catch(() => null);
+    if (doc?.path === candidate) return `#/lessons/${topic}/${slug}`;
+  }
+  return `#/lessons/${topic}`;
+}
+
 /**
  * Decide what a path means for the viewer.
  * Returns { mode, root, dataDir, route, file }.
@@ -85,8 +120,25 @@ export async function resolveTarget(input = ".", cwd = process.cwd()) {
     throw fail(`no such file or folder: ${input}`);
   }
 
-  if (stat.isDirectory()) {
-    const dataDir = await findDataDir(abs, true);
+  const isDir = stat.isDirectory();
+  if (!isDir && !stat.isFile()) throw fail(`not a file or folder: ${input}`);
+
+  const lessonsDir = findLessonsDir(abs, isDir);
+  let reference = inReferenceCheckout(abs);
+  if (lessonsDir && !reference) {
+    const [root, real] = await Promise.all([fsp.realpath(lessonsDir), fsp.realpath(abs)]);
+    reference = inReferenceCheckout(root);
+    if (!reference) {
+      const route = await lessonsRoute(root, real, isDir);
+      if (!inReferenceCheckout(real)) {
+        return { mode: "lessons", root: lessonsDir, dataDir: lessonsDir, route, file: !isDir };
+      }
+      reference = true;
+    }
+  }
+
+  if (isDir) {
+    const dataDir = reference ? null : await findDataDir(abs, true);
     if (dataDir && !isReferencePath(path.relative(dataDir, abs))) {
       return {
         mode: "context", root: path.dirname(dataDir), dataDir,
@@ -96,9 +148,7 @@ export async function resolveTarget(input = ".", cwd = process.cwd()) {
     return { mode: "docs", root: abs, dataDir: null, route: null, file: false };
   }
 
-  if (!stat.isFile()) throw fail(`not a file or folder: ${input}`);
-
-  const dataDir = await findDataDir(path.dirname(abs), false);
+  const dataDir = reference ? null : await findDataDir(path.dirname(abs), false);
   if (dataDir && !isReferencePath(toPosix(path.relative(dataDir, abs)))) {
     const route = await contextRoute(dataDir, abs);
     if (route) {

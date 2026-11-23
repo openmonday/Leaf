@@ -1,23 +1,21 @@
 #!/usr/bin/env node
-/* leaf page server — a live, read-only view of a `.context` workspace or a
- * folder of Markdown. Reads are plain JSON; edits to the files broadcast over SSE,
- * which is what makes the page move while an agent or editor writes. */
+/* leaf page server — a live, read-only view of Context, Lessons, or a
+ * Markdown library. File changes broadcast over SSE. */
+import fs from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONTEXT_DIR, findWorkspace, isContextDir, scanWorkspace } from "./lib/scan.mjs";
-import { scanDocs } from "./lib/docs/scan.mjs";
+import { CONTEXT_DIR, findWorkspace, isContextDir } from "./lib/workspace.mjs";
 import { parseArgs } from "./server/args.mjs";
 import { createBroadcaster } from "./server/events.mjs";
 import { createRequestHandler } from "./server/http.mjs";
-import { formatFileList, report, reportDocs } from "./server/report.mjs";
+import { selectServerMode } from "./server/mode.mjs";
+import { formatFileList } from "./server/report.mjs";
 import { registerServer, unregisterServerSync } from "./lib/servers.mjs";
 import { watchWorkspace } from "./server/watcher.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.resolve(HERE, "..", "public");
-
-const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** Accept either the project root or the `.context` directory itself. */
 async function rootWorkspace(dir) {
@@ -26,52 +24,36 @@ async function rootWorkspace(dir) {
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
-  const docsRoot = opts.docs ? path.resolve(opts.docs) : null;
-  const workspace = docsRoot
-    ? null
-    : opts.root
-      ? await rootWorkspace(path.resolve(opts.root))
-      : await findWorkspace(process.cwd());
+  const mode = opts.lessons ? "lessons" : opts.docs ? "docs" : "context";
+  const root = mode === "lessons" ? await fs.realpath(opts.lessons)
+    : mode === "docs" ? path.resolve(opts.docs)
+    : opts.root ? await rootWorkspace(path.resolve(opts.root)) : await findWorkspace(process.cwd());
 
-  if (!docsRoot && !workspace) {
-    console.error("leaf: no .context directory found. Run /setup-context first, or pass --root or --docs.");
+  if (!root) {
+    console.error("leaf: no .context directory found. Run /setup-context first, or pass --root, --docs, or --lessons.");
     process.exit(1);
   }
 
-  const mode = docsRoot ? "docs" : "context";
-  const root = docsRoot || workspace;
-
+  const policy = selectServerMode(mode, root);
   if (opts.check) {
-    if (mode === "docs") {
-      const tree = await scanDocs(root);
-      const r = reportDocs(tree);
-      console.log(`leaf  ${root}`);
-      console.log(`  ${count(r.sections, "section")} · ${count(r.docs, "document")}`);
-      if (r.diagnostics) {
-        console.log(`  ${r.diagnostics} diagnostics:`);
-        for (const d of tree.diagnostics) console.log(`    ${d.severity}  ${d.path}: ${d.message}`);
-      } else {
-        console.log("  no diagnostics");
-      }
-      process.exit(r.errors ? 1 : 0);
-    }
-    const tree = await scanWorkspace(root);
-    const r = report(tree);
+    const tree = await policy.scan();
+    const report = policy.report(tree);
     console.log(`leaf  ${root}`);
-    console.log(`  ${count(r.issues, "issue")} · ${count(r.tasks, "task")} (${r.done} done) · ${count(r.records, "map record")}`);
-    if (r.diagnostics) {
-      console.log(`  ${r.diagnostics} diagnostics:`);
+    console.log(`  ${policy.counts(report)}`);
+    if (report.diagnostics) {
+      console.log(`  ${report.diagnostics} diagnostics:`);
       for (const d of tree.diagnostics) console.log(`    ${d.severity}  ${d.path}: ${d.message}`);
     } else {
       console.log("  no diagnostics");
     }
-    process.exit(r.errors ? 1 : 0);
+    process.exitCode = report.errors ? 1 : 0;
+    return;
   }
 
   const clients = new Set();
   const broadcast = createBroadcaster(clients);
   const watcher = watchWorkspace(root, broadcast);
-  const handler = createRequestHandler({ mode, workspace, docsRoot, publicDir: PUBLIC, clients });
+  const handler = createRequestHandler({ policy, publicDir: PUBLIC, clients });
 
   const server = http.createServer(handler);
   const listen = (port, attempts = 8) =>
@@ -116,27 +98,15 @@ async function main() {
   }
 
   if (!opts.quiet) {
-    if (mode === "docs") {
-      const tree = await scanDocs(root);
-      const r = reportDocs(tree);
-      console.log(`leaf  ${url}  (live)`);
-      console.log(`  ${root}`);
-      console.log();
-      console.log(formatFileList(tree, opts.hash));
-      console.log();
-      console.log(`  ${count(r.sections, "section")} · ${count(r.docs, "document")}`);
-      if (r.diagnostics) console.log(`  ${r.diagnostics} diagnostics — node src/serve.mjs --check --docs ${root}`);
-    } else {
-      const tree = await scanWorkspace(root);
-      const r = report(tree);
-      console.log(`leaf  ${url}  (live)`);
-      console.log(`  ${root}`);
-      console.log();
-      console.log(formatFileList(tree, opts.hash));
-      console.log();
-      console.log(`  ${count(r.issues, "issue")} · ${count(r.tasks, "task")} (${r.done} done) · ${count(r.records, "map record")}`);
-      if (r.diagnostics) console.log(`  ${r.diagnostics} diagnostics — node src/serve.mjs --check`);
-    }
+    const tree = await policy.scan();
+    const report = policy.report(tree);
+    console.log(`leaf  ${url}  (live)`);
+    console.log(`  ${root}`);
+    console.log();
+    console.log(formatFileList(tree, opts.hash));
+    console.log();
+    console.log(`  ${policy.counts(report)}`);
+    if (report.diagnostics) console.log(`  ${report.diagnostics} diagnostics — ${policy.checkHint}`);
   }
 
   if (opts.open) {
