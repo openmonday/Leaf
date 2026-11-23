@@ -1,14 +1,12 @@
-/* Task graph layout: layered left-to-right columns with orthogonal edges.
+/* Dependency graph layout: layered left-to-right columns with orthogonal edges.
  *
- * A task's column is its longest blocker chain. Adjacent dependencies turn in
- * the gutter between their columns; edges that skip columns travel on a labeled
- * bus below the graph. No line ever crosses a task card, so the SVG can never
+ * A node's column is its longest dependency chain. Adjacent edges turn in
+ * the gutter between their columns; edges that skip columns travel on a
+ * bus below the graph. No line ever crosses a card, so the SVG can never
  * sit on top of node text.
  *
  * The layout adapts to the panel: each column is only as wide as its titles
  * need, gaps absorb spare width, and row spacing grows with panel height. */
-
-import { key, num } from "./state.js";
 
 const GR = {
   minW: 168, maxW: 288, h: 84, padX: 14,
@@ -55,50 +53,53 @@ function neededWidth(title, font) {
 
 function columnWidths(layers, font) {
   return layers.map((layer) => layer.reduce(
-    (w, it) => Math.max(w, neededWidth(it.t.title, font)), GR.minW,
+    (w, it) => Math.max(w, neededWidth(it.node.title, font)), GR.minW,
   ));
 }
 
-function layoutGraph(tasks, availW, availH) {
-  const byN = new Map(tasks.map((t) => [key(t.n), t]));
+/**
+ * Nodes have unique string IDs, a numeric order, a title, and dependencies
+ * of the form { id, satisfied }. An optional busLabel on the source node
+ * supplies the text for long edges. Each item exposes its input as `node`.
+ */
+function layoutGraph(nodes, availW, availH) {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
   const layerOf = new Map();
   const visiting = new Set();
-  const walk = (t) => {
-    const k = key(t.n);
-    if (layerOf.has(k)) return layerOf.get(k);
-    if (visiting.has(k)) return -1; // cycle: diagnostics report it; ignore this edge
-    visiting.add(k);
+  const walk = ({ id, dependencies }) => {
+    if (layerOf.has(id)) return layerOf.get(id);
+    if (visiting.has(id)) return -1; // cycle: diagnostics report it; ignore this edge
+    visiting.add(id);
     let d = 0;
-    for (const b of t.blockedBy) {
-      const bt = byN.get(key(b));
-      if (!bt) continue;
-      const bd = walk(bt);
+    for (const dep of dependencies) {
+      const source = byId.get(dep.id);
+      if (!source) continue;
+      const bd = walk(source);
       if (bd >= 0) d = Math.max(d, bd + 1);
     }
-    visiting.delete(k);
-    layerOf.set(k, d);
+    visiting.delete(id);
+    layerOf.set(id, d);
     return d;
   };
-  tasks.forEach(walk);
+  nodes.forEach(walk);
 
   const nL = Math.max(0, ...layerOf.values()) + 1;
   const layers = Array.from({ length: nL }, () => []);
   const items = new Map();
-  for (const t of [...tasks].sort((a, b) => a.n - b.n)) {
-    const it = { id: key(t.n), t, layer: layerOf.get(key(t.n)), y: 0, h: GR.h, pred: [], succ: [] };
+  for (const node of [...nodes].sort((a, b) => a.order - b.order)) {
+    const it = { id: node.id, node, layer: layerOf.get(node.id), y: 0, h: GR.h, pred: [], succ: [] };
     items.set(it.id, it);
     layers[it.layer].push(it);
   }
 
   const edges = [];
   const back = [];
-  for (const t of tasks) {
-    for (const b of t.blockedBy) {
-      const bt = byN.get(key(b));
-      if (!bt || key(bt.n) === key(t.n)) continue;
+  for (const node of nodes) {
+    for (const { id, satisfied } of node.dependencies) {
+      if (!byId.has(id) || id === node.id) continue;
       const e = {
-        from: key(bt.n), to: key(t.n), done: bt.status === "done",
-        adjacent: layerOf.get(key(t.n)) === layerOf.get(key(bt.n)) + 1,
+        from: id, to: node.id, satisfied,
+        adjacent: layerOf.get(node.id) === layerOf.get(id) + 1,
       };
       if (layerOf.get(e.from) < layerOf.get(e.to)) {
         edges.push(e);
@@ -260,11 +261,13 @@ function layoutGraph(tasks, availW, availH) {
         [colX[s.layer] + colW[s.layer], e.out], [x1, e.out], [x1, e.busY],
         [x2, e.busY], [x2, e.in], [colX[t.layer] - GR.arrowGap, e.in],
       ];
-      e.label = {
-        x: (x1 + x2) / 2,
-        y: e.busY - 7,
-        text: `after ${num(items.get(e.from).t.n)}`,
-      };
+      if (s.node.busLabel != null) {
+        e.label = {
+          x: (x1 + x2) / 2,
+          y: e.busY - 7,
+          text: s.node.busLabel,
+        };
+      }
     }
     e.d = roundedPath(pts, GR.radius);
   }
@@ -273,7 +276,7 @@ function layoutGraph(tasks, availW, availH) {
     ? graphBottom + GR.busPad + (buses.length - 1) * GR.busStep
     : graphBottom;
   return {
-    byN, items, layers, edges, back, colX, colW,
+    byId, items, layers, edges, back, colX, colW,
     H: busBottom + GR.marginY,
     Wtot,
   };

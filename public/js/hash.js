@@ -2,9 +2,10 @@
 
 import {
   S, entryForPath, hashForEntry, issueBySlug, recordBySlug, key, defaultDocsEntry,
-  docsEntryByTab, docsSection, firstOverviewEntry,
+  docsEntryByTab, docsSection, firstOverviewEntry, lessonsMode,
 } from "./state.js";
 import { decodeDocPath } from "./docs-path.js";
+import { lessonsEntryForTab, lessonsOverviewEntry, readLessonsHash } from "./lessons.js";
 
 /* ---------- hash ---------- */
 
@@ -32,6 +33,7 @@ function readDocsHash() {
 }
 
 function readHash() {
+  if (lessonsMode()) return readLessonsHash(S.tree, location.hash);
   if (S.tree?.mode === "docs") return readDocsHash();
   const raw = location.hash.replace(/^#\/?/, "");
   if (!raw) return null;
@@ -76,6 +78,7 @@ function writeHash(entry) {
 }
 
 function writeTabHash(tab) {
+  if (lessonsMode()) return writeHash(lessonsEntryForTab(S.tree, tab));
   if (S.tree?.mode === "docs") {
     const section = docsSection(tab);
     const path = section && section.kind !== "overview" ? encodeURIComponent(tab) : "";
@@ -89,11 +92,13 @@ function defaultEntry() {
   const t = S.tree;
   if (!t) return null;
   if (t.mode === "docs") return defaultDocsEntry();
+  if (t.mode === "lessons") return lessonsOverviewEntry();
   // Follow the selected tab, so a hidden section never wins by accident.
   return entryForTab(S.tab);
 }
 
 function entryForTab(tab) {
+  if (lessonsMode()) return lessonsEntryForTab(S.tree, tab);
   if (S.tree?.mode === "docs") return docsEntryByTab(tab);
   if (tab === "overview") return firstOverviewEntry();
   if (tab === "glossary") return S.tree?.glossary?.exists ? entryForPath("GLOSSARY.md") : null;

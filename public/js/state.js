@@ -1,5 +1,7 @@
 /* Shared page state, task-state derivations, and small helpers. */
 
+import { lessonDocumentHash, lessonsEntryForPath, lessonsHashForEntry, lessonsTabs } from "./lessons.js";
+
 const S = {
   tab: "issues",
   tree: null,
@@ -23,6 +25,7 @@ function recordBySlug(slug) {
 }
 
 const docsMode = () => S.tree?.mode === "docs";
+const lessonsMode = () => S.tree?.mode === "lessons";
 
 function docsSections() {
   return S.tree?.sections || [];
@@ -39,6 +42,7 @@ const TAB_LABELS = {
 
 /** Top tabs in configured order, hidden ones left out. */
 function tabDefs() {
+  if (lessonsMode()) return lessonsTabs(S.tree);
   if (docsMode()) return docsSections().map((section) => ({ key: section.key, label: section.title }));
   const nav = S.tree?.nav;
   const order = Array.isArray(nav?.order) && nav.order.length ? nav.order : WORKSPACE_TABS;
@@ -122,6 +126,7 @@ function entryForPath(path) {
   const t = S.tree;
   if (!t || !path) return null;
   if (t.mode === "docs") return docsEntryByPath(path);
+  if (t.mode === "lessons") return lessonsEntryForPath(t, path);
   if (t.glossary?.exists && t.glossary.path === path) {
     return { kind: "glossary", path, title: t.glossary.title || "Glossary", tab: "glossary" };
   }
@@ -227,12 +232,14 @@ function hashForPath(path) {
   const t = S.tree;
   if (!t) return null;
   if (t.mode === "docs") return `#/docs/${encodeParts(path)}`;
+  if (t.mode === "lessons") return lessonsHashForEntry(lessonsEntryForPath(t, path)) || lessonDocumentHash(path);
   const entry = entryForPath(path);
   return entry ? hashForEntry(entry) : `#/overview/${encodeParts(path)}`;
 }
 
 function hashForEntry(entry) {
   if (!entry) return null;
+  if (lessonsMode()) return lessonsHashForEntry(entry);
   if (S.tree?.mode === "docs") return `#/docs/${encodeParts(entry.path)}`;
   if (entry.kind === "glossary") return "#/glossary";
   if (entry.kind === "record") return `#/map/${encodeParts(entry.record.slug)}`;
@@ -291,7 +298,7 @@ function docTitle() {
 
 export {
   S, num, key, plural, narrow, issueBySlug, recordBySlug, entryForPath, hashForPath, hashForEntry,
-  docsMode, docsSections, docsSection, docsEntryByTab, defaultDocsEntry,
+  docsMode, lessonsMode, docsSections, docsSection, docsEntryByTab, defaultDocsEntry,
   firstOverviewEntry, tabDefs, configuredDefault, KIND_LABEL, issueIndex, stateOf, shortState,
   tally, tallyText, treeSignature, docTitle,
 };
