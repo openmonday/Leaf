@@ -8,7 +8,7 @@ rendered with vendored KaTeX that loads only when a document contains math.
 Everything stays local.
 
 ```bash
-npm start        # serve the sample workspace at http://127.0.0.1:7777
+npm start        # serve your local workspace at http://127.0.0.1:7777
 npm run check    # scan once, print diagnostics, exit 1 on errors
 npm test         # run the test suite
 ./scripts/setup-cli.sh  # link, verify, and install the `leaf` command
@@ -185,7 +185,7 @@ them with `--host 0.0.0.0` on an untrusted network.
 
 ```text
 .
-├── .context/               sample workspace: glossary, map records, one issue
+├── .context/               local workspace (not included in the repository)
 ├── src/                    server and library code
 │   ├── serve.mjs           HTTP entry: options, workspace, lifecycle
 │   ├── leaf.mjs            viewer CLI and server commands

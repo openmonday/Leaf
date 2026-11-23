@@ -80,11 +80,23 @@ opens automatically. Options: `--no-open`, `--port <n>`, `--host <addr>`,
 For development without the global link:
 
 ```bash
-npm start                               # sample workspace, http://127.0.0.1:7777
+npm start                               # local workspace, http://127.0.0.1:7777
 npm run check                           # scan once, print diagnostics, exit 1 on errors
 npm test                                # run the test suite
 node src/serve.mjs --docs ~/notes --open
 ```
+
+Use the same viewer for every project: run `leaf /path/to/project` or point
+this checkout at a workspace explicitly:
+
+```bash
+node src/serve.mjs --root /path/to/project
+node src/serve.mjs --root /path/to/project --check
+```
+
+Projects provide the Markdown under `.context/`. Keep the shell, styles,
+browser client, and scanner in Leaf; do not copy or customize them per project.
+See [Read-only API](#read-only-api) for the data contract.
 
 ## Running servers
 
