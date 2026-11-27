@@ -6,17 +6,16 @@
  */
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { CONTEXT_DIR, REFERENCE_DIR, isContextDir, isReferencePath } from "../lib/workspace.mjs";
-import { readDocsDoc } from "../lib/docs/read.mjs";
+import { CONTEXT_DIR, REFERENCE_DIR, isContextDir, isReferencePath } from "../lib/context/workspace.mjs";
+import { isDocName } from "../lib/documents/markdown.mjs";
+import { readMarkdown } from "../lib/documents/read.mjs";
 import { articlePath, articleSlug, isSlug, LEARNER_PATH, LESSONS_DIR } from "../lib/lessons/layout.mjs";
-import { parseTask } from "../lib/tasks/parse.mjs";
-
-const DOC_RE = /\.(md|markdown)$/i;
+import { parseTask } from "../lib/context/task.mjs";
 
 const fail = (message) => Object.assign(new Error(message), { leaf: true });
 const toPosix = (p) => p.split(path.sep).join("/");
 
-/** Same encoding as public/js/docs-path.js, so the hash route matches. */
+/** Same encoding as public/js/routing/doc-path.js, so the hash route matches. */
 export function encodeDocPath(rel) {
   return String(rel || "").split("/").map(encodeURIComponent).join("/");
 }
@@ -93,7 +92,7 @@ async function lessonsRoute(root, real, isDir) {
     throw fail("target is outside the .lessons directory");
   }
   const [topic, slug] = rel.split("/");
-  if (!isDir && DOC_RE.test(rel)) {
+  if (!isDir && isDocName(rel)) {
     if (rel === LEARNER_PATH) return `#/lessons/${LEARNER_PATH}`;
     if (articleSlug(rel)) return `#/lessons/${topic}/${slug}`;
     return `#/docs/${encodeDocPath(rel)}`;
@@ -101,7 +100,7 @@ async function lessonsRoute(root, real, isDir) {
   if (!isSlug(topic) || (!isDir && !slug)) return "#/lessons";
   if (isSlug(slug)) {
     const candidate = articlePath(topic, slug);
-    const doc = await readDocsDoc(root, candidate).catch(() => null);
+    const doc = await readMarkdown(root, candidate).catch(() => null);
     if (doc?.path === candidate) return `#/lessons/${topic}/${slug}`;
   }
   return `#/lessons/${topic}`;
@@ -156,7 +155,7 @@ export async function resolveTarget(input = ".", cwd = process.cwd()) {
     }
   }
 
-  if (!DOC_RE.test(abs)) throw fail(`not a Markdown file: ${input}`);
+  if (!isDocName(abs)) throw fail(`not a Markdown file: ${input}`);
   const root = path.dirname(abs);
   return {
     mode: "docs",

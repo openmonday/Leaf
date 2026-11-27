@@ -1,16 +1,15 @@
 /* The article: empty states, task/spec/record headers, and markdown body. */
 
-import {
-  S, issueIndex, key, num, plural, tally, KIND_LABEL, lessonsMode,
-} from "./state.js";
-import { cmd, el, glyph } from "./dom.js";
-import { article } from "./refs.js";
+import { S, lessonsMode } from "../state.js";
+import { issueIndex, key, num, tally, KIND_LABEL } from "../context/tasks.js";
+import { cmd, el, glyph, plural } from "../dom.js";
+import { article } from "../refs.js";
 import { mdToNodes } from "./markdown.js";
-import { encodeDocPath } from "./docs-path.js";
-import { isLessonsPage } from "./lessons.js";
-import { renderLessonsOverview } from "./lessons-overview.js";
-import { renderLessonTopic } from "./lessons-topic.js";
-import { renderLessonHeader } from "./lesson-header.js";
+import { encodeDocPath } from "../routing/doc-path.js";
+import { isLessonsPage } from "../lessons/routes.js";
+import { renderLessonsOverview } from "../lessons/overview.js";
+import { renderLessonTopic } from "../lessons/topic.js";
+import { renderLessonHeader } from "../lessons/header.js";
 
 function emptyArticle() {
   const page = (title, ...kids) => [el("h1", {}, [title]), el("p", { class: "empty" }, kids)];

@@ -1,13 +1,12 @@
 /* Safe reads for Markdown documents and their local assets.
  *
- * Docs mode and workspace mode share these reads: both confine the path to a
- * root, refuse symlink escapes, and allowlist asset types. */
+ * Library and Lessons modes share these readers. Context uses the asset
+ * reader with an explicit exclusion for its reference checkouts. */
 import fs from "node:fs/promises";
 import path from "node:path";
+import { isDocName, MAX_DOC_BYTES } from "./markdown.mjs";
 
-const MAX_DOC_BYTES = 2 * 1024 * 1024;
 const MAX_ASSET_BYTES = 8 * 1024 * 1024;
-const DOC_RE = /\.(md|markdown)$/i;
 
 export const ASSET_TYPES = {
   ".png": "image/png",
@@ -58,8 +57,8 @@ async function resolveInside(root, rel, deny = []) {
 }
 
 /** Read a Markdown document, confined to the root. */
-export async function readDocsDoc(root, rel, opts = {}) {
-  if (typeof rel !== "string" || !DOC_RE.test(rel)) return null;
+export async function readMarkdown(root, rel, opts = {}) {
+  if (typeof rel !== "string" || !isDocName(rel)) return null;
   const hit = await resolveInside(root, rel, opts.deny);
   if (!hit || hit.stat.size > MAX_DOC_BYTES) return null;
   const md = await fs.readFile(hit.real, "utf8");
@@ -67,7 +66,7 @@ export async function readDocsDoc(root, rel, opts = {}) {
 }
 
 /** Read an allowlisted asset (images, media, downloads), confined to the root. */
-export async function readDocsAsset(root, rel, opts = {}) {
+export async function readAsset(root, rel, opts = {}) {
   if (typeof rel !== "string" || !rel) return null;
   const ext = path.extname(rel).toLowerCase();
   const type = ASSET_TYPES[ext];

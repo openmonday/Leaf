@@ -1,36 +1,13 @@
 /* Shared dependency graph rendering, interaction, and panel contents. */
 
-import {
-  S, issueIndex, key, num, shortState, KIND_LABEL,
-} from "./state.js";
-import { cmd, el, glyph, svgEl } from "./dom.js";
-import { actions } from "./actions.js";
-import { articlePanel, graphBody, graphPanel, work } from "./refs.js";
-import { applyPanelChrome } from "./panel.js";
-import { layoutGraph } from "./graph-layout.js";
-import { roadmapForEntry, roadmapNodes } from "./lessons-topic.js";
-
-function taskPresentation(issue, task) {
-  const id = key(task.n);
-  const st = issueIndex(issue).states.get(id);
-  const deps = issueIndex(issue).dependents.get(id) || [];
-  const after = task.blockedBy.length && st.kind !== "waiting" ? ` · after ${task.blockedBy.map((b) => num(b)).join(", ")}` : "";
-  return {
-    kind: st.kind,
-    status: task.status,
-    path: task.path,
-    number: num(task.n),
-    completionId: task.path,
-    label: st.kind === "waiting" && st.open.length === 1 ? shortState(st) : KIND_LABEL[st.kind],
-    listLabel: shortState(st) + after,
-    spoken: [
-      `${num(task.n)}: ${task.title}.`,
-      shortState(st) + ".",
-      task.blockedBy.length ? `After ${task.blockedBy.join(", ")}.` : "No blockers.",
-      deps.length ? `Unblocks ${deps.map((d) => num(d.n)).join(", ")}.` : "",
-    ].join(" "),
-  };
-}
+import { S } from "../state.js";
+import { taskGraph } from "../context/graph.js";
+import { el, glyph, svgEl } from "../dom.js";
+import { actions } from "../actions.js";
+import { articlePanel, graphBody, graphPanel, work } from "../refs.js";
+import { applyPanelChrome } from "../panel.js";
+import { layoutGraph } from "./layout.js";
+import { roadmapForEntry, roadmapNodes } from "../lessons/graph.js";
 
 function graphButton(it, data, reveal, L = null) {
   const { id, node: { title }, layer, y, h } = it;
@@ -134,26 +111,6 @@ function graphKeys(ev, L) {
 function graphList(items, presentation, reveal) {
   return el("ol", { class: "graph-list" }, items.map((it) =>
     el("li", { style: `--depth:${Math.min(it.layer, 4)}` }, [graphButton(it, presentation.get(it.id), reveal)])));
-}
-
-function taskGraph(issue) {
-  const tasks = (issue.tasks || []).filter((task) => task.n != null);
-  const byId = new Map(tasks.map((task) => [key(task.n), task]));
-  return {
-    nodes: tasks.map((task) => ({
-      id: key(task.n),
-      order: Number(task.n),
-      title: task.title,
-      dependencies: task.blockedBy.map((blocker) => {
-        const id = key(blocker);
-        return { id, satisfied: byId.get(id)?.status === "done" };
-      }),
-      busLabel: `after ${num(task.n)}`,
-    })),
-    presentation: new Map(tasks.map((task) => [key(task.n), taskPresentation(issue, task)])),
-    empty: () => el("p", {}, ["No tasks yet. Add Markdown files under ", cmd(`issues/${issue.slug}/tasks/`), "."]),
-    cycle: (edges) => `Dependency cycle: ${edges.map((e) => `${num(e.to)} → ${num(e.from)}`).join(", ")} is not drawn. See Workspace check.`,
-  };
 }
 
 function graphBlock({ nodes, presentation, empty, cycle, topic }) {

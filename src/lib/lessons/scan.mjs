@@ -2,9 +2,8 @@
  * so even a broken plan leaves every readable article available. */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { readDocsAsset, readDocsDoc } from "../docs/read.mjs";
-import { isDocName } from "../docs/scan.mjs";
-import { firstH1, titleCase } from "../markdown.mjs";
+import { firstH1, isDocName, titleCase } from "../documents/markdown.mjs";
+import { readAsset, readMarkdown } from "../documents/read.mjs";
 import { LEARNER_PATH, ROADMAP_NAME, articlePath, isSlug } from "./layout.mjs";
 import { parseRoadmap } from "./roadmap.mjs";
 
@@ -20,7 +19,7 @@ async function entries(root, rel) {
 }
 
 async function readSummary(root, rel, fallbackTitle = path.posix.basename(rel)) {
-  const doc = await readDocsDoc(root, rel).catch(() => null);
+  const doc = await readMarkdown(root, rel).catch(() => null);
   if (doc?.path !== rel) return null;
   return { path: rel, title: firstH1(doc.md) || fallbackTitle, mtime: doc.mtime };
 }
@@ -54,7 +53,7 @@ async function discoverLoose(root, rel, children, depth, files, state) {
 
 async function readRoadmap(root, topic, entry, articles, diagnostics) {
   const rel = `${topic}/${ROADMAP_NAME}`;
-  const asset = entry.isFile() ? await readDocsAsset(root, rel).catch(() => null) : null;
+  const asset = entry.isFile() ? await readAsset(root, rel).catch(() => null) : null;
   if (!asset) {
     diagnostics.push({ severity: "error", path: rel, message: "cannot read roadmap JSON as a regular file within the Lessons root" });
     return null;

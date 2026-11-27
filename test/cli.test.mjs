@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
-
 import test from "node:test";
 import { parseArgv, routeArgv, validateOptions } from "../src/cli/args.mjs";
 import { lesson, makeLessons, makeWorkspace } from "./helpers.mjs";
@@ -64,6 +64,27 @@ test("options are validated per command", () => {
   assert.doesNotThrow(() => validateOptions("kill", { all: true, force: true }));
   assert.throws(() => validateOptions("list", { port: "8080" }), /not valid for "leaf list"/);
   assert.throws(() => validateOptions("config", { quiet: true }), /not valid for "leaf config"/);
+});
+
+test("leaf dispatches help and persists settings through the config command", async (t) => {
+  const { root, cleanup } = await makeWorkspace();
+  t.after(cleanup);
+  const leaf = fileURLToPath(new URL("../src/leaf.mjs", import.meta.url));
+  const run = (...args) => spawnSync(process.execPath, [leaf, ...args], {
+    cwd: root, encoding: "utf8", timeout: 5000,
+    env: { ...process.env, LEAF_CONFIG: path.join(root, "settings.json") },
+  });
+
+  const help = run("help", "config");
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /leaf config default <id>/);
+  assert.equal(run("config", "--help").stdout, help.stdout);
+
+  const update = run("config", "default", "issues");
+  assert.equal(update.status, 0, update.stderr);
+  const current = run("config");
+  assert.equal(current.status, 0, current.stderr);
+  assert.match(current.stdout, /^Default\s+issues$/m);
 });
 
 test("leaf --check prints counts and diagnostics and only fails on errors", async (t) => {

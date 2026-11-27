@@ -217,18 +217,36 @@ them with `--host 0.0.0.0` on an untrusted network.
 ```text
 .
 ├── .context/               local workspace (not included in the repository)
-├── src/                    server and library code
-│   ├── serve.mjs           HTTP entry: options, workspace, lifecycle
-│   ├── leaf.mjs            viewer CLI and server commands
-│   ├── cli/                argument grammar, target detection and hash routes
-│   ├── server/             request handler, SSE, static assets, watcher
-│   └── lib/                scanners, task and record parsing, settings, reads
-├── public/                 shell, styles, client modules, vendored libraries
+├── src/
+│   ├── leaf.mjs            CLI entry and command dispatch
+│   ├── serve.mjs           HTTP entry and server lifecycle
+│   ├── cli/                command handlers, arguments, target resolution
+│   ├── server/             read routes, SSE, static assets, watcher, reporting
+│   └── lib/
+│       ├── context/        workspace discovery, glossary, map, issues, tasks
+│       ├── docs/           Markdown library sections and tree model
+│       ├── lessons/        lesson discovery and roadmap validation
+│       └── documents/      shared Markdown helpers, file discovery, safe reads
+├── public/
+│   ├── app.js              browser entry and application wiring
+│   ├── js/                 shared page state, navigation, rendering, live updates
+│   │   ├── routing/        document entries, hash routes, path encoding
+│   │   ├── article/        article view, Markdown rendering, math
+│   │   ├── rail/           navigation trees and diagnostics
+│   │   ├── graph/          shared dependency layout and rendering
+│   │   ├── context/        task states and graph adapter
+│   │   └── lessons/        Lessons routes, views, progress, and graph adapter
+│   └── styles/             styles loaded by the shell
 ├── scripts/setup-cli.sh    link and verify the global `leaf` command
 ├── tools/shot.mjs          headless screenshot helper
 ├── docs/                   API reference, design brief, reference images
 └── test/                   node:test fixtures and tests
 ```
+
+The selected mode supplies the server’s scanner and read policy; the shell and
+HTTP routes are shared. The library scanner and Context Overview share a
+Markdown tree walker but keep their own filters and diagnostics. In the browser,
+Context tasks and Lessons roadmaps supply nodes and edges to the same renderer.
 
 Third-party notices: marked is MIT-licensed; highlight.js is BSD-3-Clause
 (see `public/highlight.LICENSE.txt`); KaTeX is MIT-licensed (see

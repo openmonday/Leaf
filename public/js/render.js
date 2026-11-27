@@ -1,11 +1,13 @@
 /* Render the whole page in the same order as the original client. */
 
-import { S, docTitle, docsMode, lessonsMode, tabDefs, configuredDefault } from "./state.js";
-import { renderArticle } from "./article.js";
-import { renderGraph } from "./graph.js";
-import { renderRail } from "./rail.js";
+import { S, docsMode, lessonsMode } from "./state.js";
+import { configuredDefault, tabDefs } from "./tabs.js";
+import { num } from "./context/tasks.js";
+import { renderArticle } from "./article/index.js";
+import { renderGraph } from "./graph/index.js";
+import { renderRail } from "./rail/index.js";
 import { brand, tabs } from "./refs.js";
-import { lessonsOverviewHash } from "./lessons.js";
+import { lessonsOverviewHash } from "./lessons/routes.js";
 
 function renderTabs() {
   const defs = tabDefs();
@@ -50,6 +52,14 @@ function renderTabs() {
       else if (right > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = right - nav.clientWidth;
     });
   }
+}
+
+function docTitle() {
+  if (!S.doc) return "leaf";
+  if (S.doc.kind === "spec") return S.doc.issue.title;
+  if (S.doc.kind === "task") return `${num(S.doc.task.n)} ${S.doc.task.title}`;
+  if (S.doc.kind === "research") return `${S.doc.issue.title} · Research`;
+  return S.doc.title;
 }
 
 let renderSeq = 0;

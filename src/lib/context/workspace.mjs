@@ -5,6 +5,7 @@
  * is read-only and stays inside that directory. */
 import fs from "node:fs/promises";
 import path from "node:path";
+import { MAX_DOC_BYTES } from "../documents/markdown.mjs";
 
 export const CONTEXT_DIR = ".context";
 export const REFERENCE_DIR = "reference";
@@ -86,7 +87,7 @@ export async function resolveDoc(assist, rel) {
   if (!real.startsWith(root + path.sep)) return null;
 
   const st = await fs.stat(real).catch(() => null);
-  if (!st?.isFile() || st.size > 2 * 1024 * 1024) return null;
+  if (!st?.isFile() || st.size > MAX_DOC_BYTES) return null;
 
   return { real, mtime: st.mtimeMs };
 }

@@ -1,16 +1,40 @@
 /* Shareable hash routes: read the URL, write the current entry. */
 
+import { S, docsMode, lessonsMode } from "../state.js";
+import { key } from "../context/tasks.js";
 import {
-  S, entryForPath, hashForEntry, issueBySlug, recordBySlug, key, defaultDocsEntry,
-  docsEntryByTab, docsSection, firstOverviewEntry, lessonsMode,
-} from "./state.js";
-import { decodeDocPath } from "./docs-path.js";
-import { lessonsEntryForTab, lessonsOverviewEntry, readLessonsHash } from "./lessons.js";
+  defaultDocsEntry, docsEntryByTab, docsSection, entryForPath, firstOverviewEntry, issueBySlug, recordBySlug,
+} from "./entries.js";
+import { decodeDocPath, decodePathPart, encodeDocPath } from "./doc-path.js";
+import {
+  lessonDocumentHash, lessonsEntryForPath, lessonsEntryForTab, lessonsHashForEntry,
+  lessonsOverviewEntry, readLessonsHash,
+} from "../lessons/routes.js";
 
-/* ---------- hash ---------- */
+/** The hash a document outside the page's record types opens at. */
+function hashForPath(path) {
+  const t = S.tree;
+  if (!t) return null;
+  if (t.mode === "docs") return `#/docs/${encodeDocPath(path)}`;
+  if (t.mode === "lessons") return lessonsHashForEntry(lessonsEntryForPath(t, path)) || lessonDocumentHash(path);
+  const entry = entryForPath(path);
+  return entry ? hashForEntry(entry) : `#/overview/${encodeDocPath(path)}`;
+}
 
-function readDocsHash() {
-  const raw = location.hash.replace(/^#\/?/, "");
+function hashForEntry(entry) {
+  if (!entry) return null;
+  if (lessonsMode()) return lessonsHashForEntry(entry);
+  if (S.tree?.mode === "docs") return `#/docs/${encodeDocPath(entry.path)}`;
+  if (entry.kind === "glossary") return "#/glossary";
+  if (entry.kind === "record") return `#/map/${encodeDocPath(entry.record.slug)}`;
+  if (entry.kind === "spec") return `#/issues/${encodeDocPath(entry.issue.slug)}`;
+  if (entry.kind === "research") return `#/issues/${encodeDocPath(entry.issue.slug)}/research`;
+  if (entry.kind === "task") return `#/issues/${encodeDocPath(entry.issue.slug)}/${entry.task.n}`;
+  if (entry.tab === "overview" || entry.kind === "doc") return `#/overview/${encodeDocPath(entry.path)}`;
+  return `#/${entry.tab}`;
+}
+
+function readDocsHash(raw) {
   if (raw === "docs") {
     const entry = defaultDocsEntry();
     return { tab: entry?.tab || "", entry };
@@ -32,10 +56,10 @@ function readDocsHash() {
   return null;
 }
 
-function readHash() {
-  if (lessonsMode()) return readLessonsHash(S.tree, location.hash);
-  if (S.tree?.mode === "docs") return readDocsHash();
-  const raw = location.hash.replace(/^#\/?/, "");
+function readHash(hash = location.hash) {
+  if (lessonsMode()) return readLessonsHash(S.tree, hash);
+  const raw = hash.replace(/^#\/?/, "");
+  if (docsMode()) return readDocsHash(raw);
   if (!raw) return null;
   const parts = raw.split("/").filter(Boolean);
   const tab = parts[0];
@@ -47,7 +71,7 @@ function readHash() {
   if (tab === "glossary") return { tab, entry: S.tree?.glossary?.exists ? entryForPath("GLOSSARY.md") : null };
   if (tab === "map") {
     // The slug is the record path below map/, so module folders survive.
-    const record = parts[1] ? recordBySlug(parts.slice(1).map(decodePart).join("/")) : null;
+    const record = parts[1] ? recordBySlug(parts.slice(1).map(decodePathPart).join("/")) : null;
     if (record) return { tab, entry: entryForPath(record.path) };
     const first = (S.tree?.map?.records || [])[0];
     return { tab, entry: first ? entryForPath(first.path) : null };
@@ -56,7 +80,7 @@ function readHash() {
     // The Issues tab opens on the task graph, so the section route carries no
     // document; the caller loads the first spec behind the graph.
     if (!parts[1]) return { tab, entry: null };
-    const issue = issueBySlug(decodePart(parts[1]));
+    const issue = issueBySlug(decodePathPart(parts[1]));
     if (!issue) return { tab, entry: null };
     if (parts[2] === "research") return { tab, entry: issue.researchPath ? entryForPath(issue.researchPath) : null };
     if (parts[2] && /^\d+$/.test(parts[2])) {
@@ -66,10 +90,6 @@ function readHash() {
     return { tab, entry: issue.specPath ? entryForPath(issue.specPath) : null };
   }
   return null;
-}
-
-function decodePart(part) {
-  try { return decodeURIComponent(part); } catch { return part; }
 }
 
 function writeHash(entry) {
@@ -110,4 +130,4 @@ function entryForTab(tab) {
   return issue?.specPath ? entryForPath(issue.specPath) : null;
 }
 
-export { readHash, writeHash, writeTabHash, defaultEntry, entryForTab };
+export { readHash, writeHash, writeTabHash, defaultEntry, entryForTab, hashForPath, hashForEntry };

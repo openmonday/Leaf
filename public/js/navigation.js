@@ -1,12 +1,15 @@
 /* Open a document, render it, and preserve scroll when appropriate. */
 
-import { S, entryForPath, hashForEntry, lessonsMode, narrow } from "./state.js";
+import { S, lessonsMode } from "./state.js";
+import { entryForPath } from "./routing/entries.js";
 import { api } from "./api.js";
-import { writeHash } from "./hash.js";
+import { hashForEntry, writeHash } from "./routing/hash.js";
 import { actions } from "./actions.js";
 import { noteNavigation } from "./fullscreen.js";
 import { articlePanel, graphPanel, scroller } from "./refs.js";
-import { isLessonsPage } from "./lessons.js";
+import { isLessonsPage } from "./lessons/routes.js";
+
+const narrow = () => window.matchMedia("(max-width: 900px)").matches;
 
 function settleView(entry, opts, top, pageTop) {
   if (opts.keepScroll) {

@@ -1,9 +1,9 @@
 /* A lesson's article header and optional roadmap status strip. */
 
-import { el, glyph } from "./dom.js";
-import { lessonArticleHash, lessonTopicHash } from "./lessons.js";
+import { el, glyph } from "../dom.js";
+import { lessonArticleHash, lessonTopicHash } from "./routes.js";
 
-import { LESSON_STATE_LABEL } from "./lessons-progress.js";
+import { LESSON_STATE_LABEL } from "./progress.js";
 
 function step(topic, lesson, direction) {
   if (!lesson) return null;

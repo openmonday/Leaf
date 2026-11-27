@@ -12,9 +12,7 @@ export function encodeDocPath(path) {
 }
 
 export function decodeDocPath(encoded) {
-  return String(encoded || "").split("/").map((part) => {
-    try { return decodeURIComponent(part); } catch { return part; }
-  }).join("/");
+  return String(encoded || "").split("/").map(decodePathPart).join("/");
 }
 
 export function decodePathPart(part) {

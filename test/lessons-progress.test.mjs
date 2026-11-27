@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { finishedLessons } from "../public/js/lessons-progress.js";
+import { finishedLessons } from "../public/js/lessons/progress.js";
 
 const lesson = (slug, status) => ({ slug, status, title: slug, path: null });
 const topic = (slug, ...lessons) => ({ slug, lessons });

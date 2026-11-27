@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONTEXT_DIR, findWorkspace, isContextDir } from "./lib/workspace.mjs";
+import { CONTEXT_DIR, findWorkspace, isContextDir } from "./lib/context/workspace.mjs";
 import { parseArgs } from "./server/args.mjs";
 import { createBroadcaster } from "./server/events.mjs";
 import { createRequestHandler } from "./server/http.mjs";

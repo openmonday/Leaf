@@ -1,7 +1,5 @@
 /* Small DOM builders shared by every view. */
 
-import { issueIndex, key, tallyText } from "./state.js";
-
 /* ---------- helpers ---------- */
 
 function el(tag, attrs, kids) {
@@ -58,14 +56,7 @@ function glyph(kind, size = 14) {
   return s;
 }
 
-function progressLine(issue, cls = "") {
-  const { states } = issueIndex(issue);
-  const tasks = issue.tasks || [];
-  return el("div", {
-    class: `progress ${cls}`.trim(), role: "img", "aria-label": tallyText(issue),
-  }, tasks.map((t) => el("i", { "data-kind": states.get(key(t.n))?.kind || "unknown" })));
-}
-
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const cmd = (s) => el("code", {}, [s]);
 
-export { el, svgEl, glyph, progressLine, cmd };
+export { el, svgEl, glyph, plural, cmd };

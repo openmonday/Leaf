@@ -1,7 +1,7 @@
 /* Markdown parsing and sanitizing for the article body. */
 
-import { encodeDocPath, isDocPath, resolveDocPath } from "./docs-path.js";
-import { hashForPath } from "./state.js";
+import { encodeDocPath, isDocPath, resolveDocPath } from "../routing/doc-path.js";
+import { hashForPath } from "../routing/hash.js";
 import { ensureMath, hasMath } from "./math.js";
 
 const slug = (s) =>

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { scanDocs } from "../src/lib/docs/scan.mjs";
-import { readDocsAsset, readDocsDoc } from "../src/lib/docs/read.mjs";
+import { readAsset, readMarkdown } from "../src/lib/documents/read.mjs";
 
 
 async function makeDocs() {
@@ -64,19 +64,19 @@ test("docs reads are confined to the root and markdown only", async (t) => {
   const d = await makeDocs();
   t.after(d.cleanup);
 
-  const doc = await readDocsDoc(d.root, "context/overview.md");
+  const doc = await readMarkdown(d.root, "context/overview.md");
   assert.ok(doc.md.startsWith("# Context Overview"));
-  assert.equal(await readDocsDoc(d.root, "../outside.md"), null);
-  assert.equal(await readDocsDoc(d.root, "context/overview.txt"), null);
-  assert.equal(await readDocsDoc(d.root, "nope.md"), null);
+  assert.equal(await readMarkdown(d.root, "../outside.md"), null);
+  assert.equal(await readMarkdown(d.root, "context/overview.txt"), null);
+  assert.equal(await readMarkdown(d.root, "nope.md"), null);
 
-  const asset = await readDocsAsset(d.root, "context/assets/pixel.png");
+  const asset = await readAsset(d.root, "context/assets/pixel.png");
   assert.equal(asset.type, "image/png");
   assert.deepEqual(asset.body, d.png);
-  assert.equal(await readDocsAsset(d.root, "context/assets/pixel.html"), null);
-  assert.equal(await readDocsAsset(d.root, "context/assets/../outside.md"), null);
-  assert.equal(await readDocsAsset(d.root, "reference/other/figure.png", { deny: ["reference"] }), null);
-  assert.equal(await readDocsAsset(d.root, "../outside.md"), null);
+  assert.equal(await readAsset(d.root, "context/assets/pixel.html"), null);
+  assert.equal(await readAsset(d.root, "context/assets/../outside.md"), null);
+  assert.equal(await readAsset(d.root, "reference/other/figure.png", { deny: ["reference"] }), null);
+  assert.equal(await readAsset(d.root, "../outside.md"), null);
 });
 
 test("a top-level overview folder does not collide with root files", async (t) => {

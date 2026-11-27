@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
-import { hasMath, mathExtension } from "../public/js/math.js";
+import { hasMath, mathExtension } from "../public/js/article/math.js";
 
 const markedSource = fs.readFileSync(new URL("../public/marked.min.js", import.meta.url), "utf8");
 const fakeKatex = {

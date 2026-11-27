@@ -4,11 +4,11 @@
  * any document switches back to the article. The rail keeps its resize handle,
  * and every view has an in-page fullscreen button. */
 
-import { S, narrow } from "./state.js";
+import { S } from "./state.js";
 import { el, svgEl } from "./dom.js";
-import { clamp } from "./graph-layout.js";
+import { clamp } from "./graph/layout.js";
 import { actions } from "./actions.js";
-import { writeHash, writeTabHash } from "./hash.js";
+import { writeHash, writeTabHash } from "./routing/hash.js";
 import {
   exitFullscreenExcept, fullscreenButton, initFullscreen, setFullscreenLabel,
 } from "./fullscreen.js";
@@ -17,7 +17,7 @@ import {
   railTools, viewport, work,
 } from "./refs.js";
 
-import { roadmapForEntry } from "./lessons-topic.js";
+import { roadmapForEntry } from "./lessons/graph.js";
 
 let graphToggle = null;
 let graphFs = null;

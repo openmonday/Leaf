@@ -4,20 +4,8 @@ A live, read-only view of a `.context/` workspace, a `.lessons/` learning
 collection, or any folder of Markdown.
 Edit the files in any editor; the page follows.
 
-```text
-src/
-├── serve.mjs        HTTP server: reads and live events
-├── leaf.mjs         CLI: open a path, list and stop servers
-├── cli/             argument grammar, target detection, hash routes
-├── server/          request handling, SSE, static assets, watcher
-└── lib/             scanners, settings, reads, running-server registry
-public/              shell, styles, client modules, vendored marked, highlight.js, KaTeX
-scripts/             setup-cli.sh: link and verify the global `leaf` command
-test/                scanner, docs, report, target, and server tests
-tools/shot.mjs       headless screenshot helper
-```
-
-No dependencies, no build step. Node 18+.
+No dependencies, no build step. Node 18+. For the source layout, see the
+[README](../README.md#layout).
 
 ## Commands
 

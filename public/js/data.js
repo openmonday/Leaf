@@ -1,9 +1,10 @@
 /* Load the active tree and announce completed tasks or lessons. */
 
-import { S, num } from "./state.js";
+import { S } from "./state.js";
+import { num } from "./context/tasks.js";
 import { api } from "./api.js";
 import { setLive, toast } from "./live.js";
-import { finishedLessons } from "./lessons-progress.js";
+import { finishedLessons } from "./lessons/progress.js";
 
 let request = 0;
 let doneTimer;

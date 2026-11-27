@@ -1,17 +1,6 @@
-/* Topic fallback and the Lessons adapter for the shared dependency graph. */
+/* Adapt a Lessons roadmap to the shared dependency graph. */
 
-import { el } from "./dom.js";
-import { LESSON_STATE_LABEL, lessonCompletionId } from "./lessons-progress.js";
-
-function renderLessonTopic(topic) {
-  return [
-    el("p", { class: "eyebrow eyebrow-doc" }, ["Topic"]),
-    el("h1", {}, [topic.title]),
-    el("div", { class: "prose" }, [
-      el("p", { class: "empty" }, ["This topic has no canonical lesson articles yet. Other Markdown files are listed in the rail."]),
-    ]),
-  ];
-}
+import { LESSON_STATE_LABEL, lessonCompletionId } from "./progress.js";
 
 function roadmapForEntry(entry) {
   const topic = entry?.topic;
@@ -41,4 +30,4 @@ function roadmapNodes(topic) {
   return { nodes, presentation, topic };
 }
 
-export { renderLessonTopic, roadmapForEntry, roadmapNodes };
+export { roadmapForEntry, roadmapNodes };

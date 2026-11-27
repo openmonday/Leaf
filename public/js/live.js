@@ -1,7 +1,9 @@
 /* Live status, toasts, SSE-driven refreshes, and scroll-preserving reloads. */
 
-import { S, entryForPath, hashForEntry, lessonsMode, treeSignature } from "./state.js";
-import { defaultEntry, readHash } from "./hash.js";
+import { S, lessonsMode } from "./state.js";
+import { entryForPath } from "./routing/entries.js";
+import { treeSignature } from "./tree-signature.js";
+import { defaultEntry, hashForEntry, readHash } from "./routing/hash.js";
 import { el } from "./dom.js";
 import { actions } from "./actions.js";
 import { live } from "./refs.js";

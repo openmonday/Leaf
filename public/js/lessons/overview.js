@@ -1,7 +1,7 @@
 /* Topic progress for the Lessons landing page. */
 
-import { el } from "./dom.js";
-import { learnerProfileHash, lessonTopicHash } from "./lessons.js";
+import { el } from "../dom.js";
+import { learnerProfileHash, lessonTopicHash } from "./routes.js";
 
 function topicRow(topic) {
   const href = lessonTopicHash(topic);

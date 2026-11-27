@@ -1,7 +1,7 @@
 /* Bind the selected root to one scanner, read policy, and report. Lifecycle
  * and HTTP endpoints stay shared across the three content modes. */
-import { readDoc, scanWorkspace } from "../lib/scan.mjs";
-import { readDocsAsset, readDocsDoc } from "../lib/docs/read.mjs";
+import { REFERENCE_DIR, readDoc, scanWorkspace } from "../lib/scan.mjs";
+import { readAsset, readMarkdown } from "../lib/documents/read.mjs";
 import { scanDocs } from "../lib/docs/scan.mjs";
 import { scanLessons } from "../lib/lessons/scan.mjs";
 import { report, reportDocs, reportLessons } from "./report.mjs";
@@ -15,7 +15,7 @@ export function selectServerMode(mode, root) {
       return {
         scan: () => scanWorkspace(root),
         doc: (rel) => readDoc(root, rel),
-        asset: (rel) => readDocsAsset(root, rel, { deny: ["reference"] }),
+        asset: (rel) => readAsset(root, rel, { deny: [REFERENCE_DIR] }),
         nav: true,
         report,
         counts: (r) => `${count(r.issues, "issue")} · ${count(r.tasks, "task")} (${r.done} done) · ${count(r.records, "map record")}`,
@@ -24,8 +24,8 @@ export function selectServerMode(mode, root) {
     case "docs":
       return {
         scan: () => scanDocs(root),
-        doc: (rel) => readDocsDoc(root, rel),
-        asset: (rel) => readDocsAsset(root, rel),
+        doc: (rel) => readMarkdown(root, rel),
+        asset: (rel) => readAsset(root, rel),
         report: reportDocs,
         counts: (r) => `${count(r.sections, "section")} · ${count(r.docs, "document")}`,
         checkHint: `node src/serve.mjs --check --docs ${root}`,
@@ -33,8 +33,8 @@ export function selectServerMode(mode, root) {
     case "lessons":
       return {
         scan: () => scanLessons(root),
-        doc: (rel) => readDocsDoc(root, rel),
-        asset: (rel) => readDocsAsset(root, rel),
+        doc: (rel) => readMarkdown(root, rel),
+        asset: (rel) => readAsset(root, rel),
         report: reportLessons,
         counts: (r) => `${count(r.topics, "topic")} · ${count(r.lessons, "lesson")} (${r.done} done, ${r.skipped} skipped) · ${count(r.docs, "document")}`,
         checkHint: "leaf --check <path>",

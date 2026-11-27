@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isLessonsPage, lessonsHashForEntry, readLessonsHash } from "../public/js/lessons.js";
-import { S, hashForPath } from "../public/js/state.js";
+import { isLessonsPage, lessonsHashForEntry, readLessonsHash } from "../public/js/lessons/routes.js";
+import { S } from "../public/js/state.js";
+import { hashForPath } from "../public/js/routing/hash.js";
 
 const file = (path, title) => ({ path, title });
 const intro = { slug: "intro", ...file("python/intro/intro.md", "Introduction") };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readLessonsHash } from "../public/js/lessons.js";
-import { roadmapForEntry, roadmapNodes } from "../public/js/lessons-topic.js";
+import { readLessonsHash } from "../public/js/lessons/routes.js";
+import { roadmapForEntry, roadmapNodes } from "../public/js/lessons/graph.js";
 
 const lesson = (slug, status, state, requires = [], path = null) => ({
   slug, status, state, requires, path, title: slug, objective: `Learn ${slug}.`,

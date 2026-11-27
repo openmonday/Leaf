@@ -1,15 +1,8 @@
-/* Build the page model from a `.context/` workspace.
- *
- * The workspace has three lasting parts: the glossary, the map records, and
- * the issues. An issue groups one unit of work: a spec, an optional research
- * report with its diagrams, and the task files that split the spec. */
-import fs from "node:fs/promises";
+/* Scan issue specs, research, and tasks, collecting diagnostics. */
 import path from "node:path";
-import { firstH1, headings, titleCase } from "../markdown.mjs";
-import { listDir, listSubdirs, readIfExists } from "../workspace.mjs";
-import { detectCycles, parseTask } from "../tasks/parse.mjs";
-import { parseRecord } from "../records/parse.mjs";
-import { scanWorkspaceFiles } from "../workspace-files.mjs";
+import { firstH1, headings, titleCase } from "../documents/markdown.mjs";
+import { listDir, listSubdirs, readIfExists } from "./workspace.mjs";
+import { detectCycles, parseTask } from "./task.mjs";
 
 const SPEC_SECTIONS = [
   "Problem Statement",
@@ -22,55 +15,6 @@ const SPEC_SECTIONS = [
 ];
 const MD_RE = /\.md$/i;
 const numKey = (n) => String(Number(n));
-
-export async function scanRecord(assist, rel, diagnostics) {
-  const md = await readIfExists(path.join(assist, rel));
-  if (md == null) return null;
-  const record = parseRecord(md);
-  for (const problem of record.problems) {
-    diagnostics.push({ severity: "warn", path: rel, message: `record front matter: ${problem}` });
-  }
-  if (record.type === "feat" && !record.hasFeature) {
-    diagnostics.push({ severity: "warn", path: rel, message: 'feat record has no "## Feature" section' });
-  }
-  if (record.type === "refactor" && (!record.hasConstraints || !record.hasArchitecture)) {
-    diagnostics.push({ severity: "warn", path: rel, message: 'refactor record needs "## Constraints" and "## Architecture"' });
-  }
-  return {
-    ...record,
-    slug: rel.replace(/^map\//, "").replace(/\.md$/, ""),
-    path: rel,
-    title: record.title || titleCase(path.basename(rel, ".md")),
-  };
-}
-
-/** Every record under `map/`, including module folders. */
-async function scanMap(assist, diagnostics) {
-  const root = path.join(assist, "map");
-  const records = [];
-  const walk = async (rel) => {
-    let entries;
-    try {
-      entries = await fs.readdir(path.join(assist, rel), { withFileTypes: true });
-    } catch {
-      return;
-    }
-    entries.sort((a, b) => a.name.localeCompare(b.name));
-    for (const entry of entries) {
-      if (entry.name.startsWith(".")) continue;
-      const childRel = `${rel}/${entry.name}`;
-      if (entry.isDirectory()) {
-        await walk(childRel);
-        continue;
-      }
-      if (!entry.isFile() || !MD_RE.test(entry.name)) continue;
-      const record = await scanRecord(assist, childRel, diagnostics);
-      if (record) records.push(record);
-    }
-  };
-  await walk("map");
-  return { path: "map", records };
-}
 
 async function scanIssue(assist, slug, diagnostics) {
   const rel = `issues/${slug}`;
@@ -165,35 +109,4 @@ export async function scanIssues(assist, diagnostics = []) {
     issues.push(await scanIssue(assist, slug, diagnostics));
   }
   return issues;
-}
-
-/** Build the navigation model for the page. */
-export async function scanWorkspace(assist) {
-  const diagnostics = [];
-
-  const glossaryMd = await readIfExists(path.join(assist, "GLOSSARY.md"));
-  const glossary = {
-    exists: glossaryMd != null,
-    path: "GLOSSARY.md",
-    title: "Glossary",
-    headings: glossaryMd ? headings(glossaryMd).filter((h) => h.level === 2).map((h) => h.text) : [],
-  };
-
-  const map = await scanMap(assist, diagnostics);
-  const issues = await scanIssues(assist, diagnostics);
-  const files = await scanWorkspaceFiles(assist);
-
-  const severityRank = { error: 0, warn: 1 };
-  diagnostics.sort((a, b) => (severityRank[a.severity] ?? 2) - (severityRank[b.severity] ?? 2));
-
-  return {
-    ok: true,
-    mode: "context",
-    root: assist,
-    glossary,
-    map,
-    issues,
-    files,
-    diagnostics,
-  };
 }

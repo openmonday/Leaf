@@ -1,10 +1,10 @@
 /* Native links for Lessons pages and actual articles. */
 
-import { el, glyph } from "./dom.js";
-import { LESSON_STATE_LABEL, lessonCompletionId } from "./lessons-progress.js";
+import { el, glyph } from "../dom.js";
+import { LESSON_STATE_LABEL, lessonCompletionId } from "./progress.js";
 import {
   lessonArticleHash, lessonDocumentHash, learnerProfileHash, lessonTopicHash, lessonsOverviewHash,
-} from "./lessons.js";
+} from "./routes.js";
 
 function railLink(label, href, current, indicator = null, state = null) {
   return el("li", {}, [el("a", {

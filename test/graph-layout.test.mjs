@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { layoutGraph } from "../public/js/graph-layout.js";
+import { layoutGraph } from "../public/js/graph/layout.js";
 
 function layout(t, nodes) {
   const stub = (name, value) => {

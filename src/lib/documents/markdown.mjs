@@ -1,4 +1,9 @@
-/* Markdown helpers shared by the scanner and ticket parser. */
+/* Markdown filename, size, and heading helpers shared by the content modes. */
+export const MAX_DOC_BYTES = 2 * 1024 * 1024;
+
+export function isDocName(name) {
+  return /\.(md|markdown)$/i.test(name);
+}
 
 /** Strip fenced code blocks so headings inside code are ignored. */
 export function proseOnly(md) {

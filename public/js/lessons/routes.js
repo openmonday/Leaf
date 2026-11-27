@@ -1,6 +1,6 @@
 /* Lessons tree entries and shareable routes. No DOM or shared state. */
 
-import { encodeDocPath } from "./docs-path.js";
+import { encodeDocPath } from "../routing/doc-path.js";
 
 const LESSONS_TAB = "lessons";
 const LEARNER_TAB = "learner";
