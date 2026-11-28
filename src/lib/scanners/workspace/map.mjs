@@ -1,13 +1,13 @@
 /* Walk map/ and validate the front matter of its records. */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { titleCase } from "../documents/markdown.mjs";
+import { titleCase } from "../../documents/markdown.mjs";
 import { parseRecord } from "./record.mjs";
-import { readIfExists } from "./workspace.mjs";
+import { readIfExists } from "./filesystem.mjs";
 
 const MD_RE = /\.md$/i;
 
-async function scanRecord(assist, rel, diagnostics) {
+async function scanRecord(assist, rel, slug, diagnostics) {
   const md = await readIfExists(path.join(assist, rel));
   if (md == null) return null;
   const record = parseRecord(md);
@@ -22,14 +22,14 @@ async function scanRecord(assist, rel, diagnostics) {
   }
   return {
     ...record,
-    slug: rel.replace(/^map\//, "").replace(/\.md$/, ""),
+    slug,
     path: rel,
     title: record.title || titleCase(path.basename(rel, ".md")),
   };
 }
 
 /** Every record under `map/`, including module folders. */
-export async function scanMap(assist, diagnostics) {
+export async function scanMap(assist, mapDirectory, diagnostics) {
   const records = [];
   const walk = async (rel) => {
     let entries;
@@ -47,10 +47,11 @@ export async function scanMap(assist, diagnostics) {
         continue;
       }
       if (!entry.isFile() || !MD_RE.test(entry.name)) continue;
-      const record = await scanRecord(assist, childRel, diagnostics);
+      const slug = childRel.slice(mapDirectory.length + 1).replace(/\.md$/, "");
+      const record = await scanRecord(assist, childRel, slug, diagnostics);
       if (record) records.push(record);
     }
   };
-  await walk("map");
-  return { path: "map", records };
+  await walk(mapDirectory);
+  return { path: mapDirectory, records };
 }

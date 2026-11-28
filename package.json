@@ -11,9 +11,9 @@
     "node": ">=18"
   },
   "scripts": {
-    "start": "node src/serve.mjs",
-    "serve": "node src/serve.mjs",
-    "check": "node src/serve.mjs --check",
+    "start": "node src/leaf.mjs .context",
+    "serve": "node src/leaf.mjs",
+    "check": "node src/leaf.mjs --check .context",
     "test": "node --test test/*.test.mjs"
   }
 }

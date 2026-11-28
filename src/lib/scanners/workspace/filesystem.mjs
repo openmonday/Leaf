@@ -5,31 +5,7 @@
  * is read-only and stays inside that directory. */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { MAX_DOC_BYTES } from "../documents/markdown.mjs";
-
-export const CONTEXT_DIR = ".context";
-export const REFERENCE_DIR = "reference";
-
-/** True when a directory looks like the `.context/` workspace the skills create. */
-export async function isContextDir(dir) {
-  for (const name of ["GLOSSARY.md", "map", "issues"]) {
-    const st = await fs.stat(path.join(dir, name)).catch(() => null);
-    if (st) return true;
-  }
-  return false;
-}
-
-/** Walk up from `start` looking for a `.context` workspace directory. */
-export async function findWorkspace(start) {
-  let dir = path.resolve(start);
-  for (;;) {
-    const candidate = path.join(dir, CONTEXT_DIR);
-    if (await isContextDir(candidate)) return candidate;
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
+import { MAX_DOC_BYTES } from "../../documents/markdown.mjs";
 
 export async function readIfExists(file) {
   try {
@@ -61,22 +37,21 @@ export async function listSubdirs(dir) {
   }
 }
 
-/** Reference checkouts are repositories, never documents. */
-export function isReferencePath(rel) {
-  const parts = String(rel || "").split("/");
-  return parts[0] === REFERENCE_DIR || parts[0] === `${CONTEXT_DIR}/${REFERENCE_DIR}`;
+/** Reference checkouts aren't documents in the Context view. */
+function isReferencePath(rel, referenceDirectory) {
+  return rel.split("/")[0] === referenceDirectory;
 }
 
 /** Resolve a client-supplied relative path to a readable markdown file inside the workspace. */
-export async function resolveDoc(assist, rel) {
+export async function resolveDoc(assist, rel, referenceDirectory) {
   if (typeof rel !== "string" || !rel || rel.includes("\0")) return null;
   if (!rel.endsWith(".md")) return null;
-  if (isReferencePath(rel)) return null;
+  if (isReferencePath(rel, referenceDirectory)) return null;
 
   const root = await fs.realpath(assist);
   const abs = path.resolve(root, rel);
   if (abs !== root && !abs.startsWith(root + path.sep)) return null;
-  if (isReferencePath(path.relative(root, abs).split(path.sep).join("/"))) return null;
+  if (isReferencePath(path.relative(root, abs).split(path.sep).join("/"), referenceDirectory)) return null;
 
   let real;
   try {
@@ -92,8 +67,8 @@ export async function resolveDoc(assist, rel) {
   return { real, mtime: st.mtimeMs };
 }
 
-export async function readDoc(assist, rel) {
-  const hit = await resolveDoc(assist, rel);
+export async function readDoc(assist, rel, referenceDirectory) {
+  const hit = await resolveDoc(assist, rel, referenceDirectory);
   if (!hit) return null;
   const md = await fs.readFile(hit.real, "utf8");
   return { md, mtime: hit.mtime };

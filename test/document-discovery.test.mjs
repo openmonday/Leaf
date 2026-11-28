@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { mkdir, symlink, truncate, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { scanDocs } from "../src/lib/docs/scan.mjs";
-import { scanWorkspace } from "../src/lib/scan.mjs";
+import { scanDocs } from "../src/lib/scanners/docs.mjs";
+import { contextConfig } from "../src/lib/config/context.mjs";
+import { scanWorkspace } from "../src/lib/scanners/workspace/scan.mjs";
 import { makeWorkspace } from "./helpers.mjs";
 
 function filePaths(nodes) {
@@ -39,7 +40,7 @@ test("library and Context discovery share traversal but keep their own filters a
     ["warn", "guides/large.md"], ["warn", "."],
   ]);
 
-  const context = await scanWorkspace(ws);
+  const context = await scanWorkspace(ws, contextConfig);
   assert.equal(context.files.truncated, true);
   assert.equal(context.files.count, 5);
   assert.deepEqual(filePaths(context.files.children.find(({ name }) => name === "guides").children), ["guides/note.md"]);

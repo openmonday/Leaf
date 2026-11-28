@@ -4,158 +4,73 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { resolveTarget } from "../src/cli/target.mjs";
-import { makeLessons } from "./helpers.mjs";
 
-
-async function makeTree(t) {
+async function makeRoot(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), "leaf-target-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-
-  await mkdir(path.join(root, ".context", "map", "server"), { recursive: true });
-  await mkdir(path.join(root, ".context", "issues", "demo", "tasks"), { recursive: true });
-  await mkdir(path.join(root, ".context", "reference", "other"), { recursive: true });
-  await mkdir(path.join(root, "docs"), { recursive: true });
-
-  const write = (rel, text = "# Doc\n") => writeFile(path.join(root, rel), text);
-  await write(".context/GLOSSARY.md");
-  await write(".context/AGENTS.md");
-  await write(".context/map/server/http.md", "---\ntype: feat\nfiles:\n  - src/http.mjs\nsince: 0123456\n---\n\n# HTTP\n");
-  await write(".context/issues/demo/spec.md", "## Problem Statement\n\nA fixture.\n");
-  await write(".context/issues/demo/research.md", "# Research\n");
-  await write(".context/issues/demo/tasks/cache-the-tree.md", "# 02: Cache the tree\n\nStatus: pending\n");
-  await write(".context/reference/other/README.md");
-  await write("docs/api.md");
-  await write("docs/a b.md");
-  await write("README.md");
-  await write("README.txt");
   return root;
 }
 
-test("the workspace root and its folders open in workspace mode", async (t) => {
-  const root = await makeTree(t);
-  const ws = path.join(root, ".context");
+const folder = (mode, root) => ({ mode, root, route: null, file: false });
 
-  assert.deepEqual(
-    await resolveTarget(".", root),
-    { mode: "context", root, dataDir: ws, route: null, file: false },
-  );
-  assert.equal((await resolveTarget(".context", root)).root, root);
-  assert.equal((await resolveTarget(".context/issues/demo", root)).mode, "context");
-  assert.equal((await resolveTarget(".context/issues", root)).route, "#/issues");
-  assert.equal((await resolveTarget(".context/issues/demo", root)).route, "#/issues/demo");
-  assert.equal((await resolveTarget(".context/issues/demo/tasks", root)).route, "#/issues/demo");
-  assert.equal((await resolveTarget(".context/map", root)).route, "#/map");
-  assert.equal((await resolveTarget(".context/map/server", root)).route, null);
-});
-
-test("workspace files open at the route the page uses", async (t) => {
-  const root = await makeTree(t);
-
-  assert.equal((await resolveTarget(".context/GLOSSARY.md", root)).route, "#/glossary");
-  assert.equal((await resolveTarget(".context/map/server/http.md", root)).route, "#/map/server/http");
-  assert.equal((await resolveTarget(".context/issues/demo/spec.md", root)).route, "#/issues/demo");
-  assert.equal((await resolveTarget(".context/issues/demo/research.md", root)).route, "#/issues/demo/research");
-  assert.equal((await resolveTarget(".context/AGENTS.md", root)).route, "#/overview/AGENTS.md");
-
-  const task = await resolveTarget(".context/issues/demo/tasks/cache-the-tree.md", root);
-  assert.equal(task.route, "#/issues/demo/2");
-  assert.equal(task.file, true);
-});
-
-test("reference checkouts open as Markdown libraries", async (t) => {
-  const root = await makeTree(t);
-  const ref = path.join(root, ".context", "reference", "other");
-
-  assert.deepEqual(
-    await resolveTarget(".context/reference/other", root),
-    { mode: "docs", root: ref, dataDir: null, route: null, file: false },
-  );
-  assert.deepEqual(
-    await resolveTarget(".context/reference/other/README.md", root),
-    { mode: "docs", root: ref, dataDir: null, route: "#/docs/README.md", file: true },
-  );
-});
-
-test("a file outside .context opens as a library from its own folder", async (t) => {
-  const root = await makeTree(t);
-
-  assert.deepEqual(
-    await resolveTarget("docs/api.md", root),
-    { mode: "docs", root: path.join(root, "docs"), dataDir: null, route: "#/docs/api.md", file: true },
-  );
-  assert.equal((await resolveTarget("README.md", root)).root, root);
-  assert.equal((await resolveTarget("docs", root)).mode, "docs");
-});
-
-test("library routes encode path segments", async (t) => {
-  const root = await makeTree(t);
-  assert.equal((await resolveTarget("docs/a b.md", root)).route, "#/docs/a%20b.md");
-});
-
-test("unsupported targets fail with a readable message", async (t) => {
-  const root = await makeTree(t);
-
-  await assert.rejects(resolveTarget("missing.md", root), /no such file or folder/);
-  await assert.rejects(resolveTarget("README.txt", root), /not a Markdown file/);
-});
-
-test("Lessons targets use the nearest Lessons root, and canonical hashes", async (t) => {
-  const { root, lessonsRoot, put } = await makeLessons(t);
-  await put("python/generators/generators.md");
-  await put("python/generators/diagram.svg", "<svg/>");
-  await put("python/generators/lab/input.txt");
-  await put("python/generators/lab/Read me.markdown");
-  await put("python/roadmap.json", "{}");
-  await put("python/unfinished/diagram.svg");
-  await put("learner.md");
-  await put("logo.svg");
-  await put("nested/.lessons/other/other/other.md");
-  await put("nested/.notes/intro.md");
-
-  assert.equal((await resolveTarget(".", root)).mode, "docs");
-  await mkdir(path.join(root, ".context"));
-  await writeFile(path.join(root, ".context/GLOSSARY.md"), "# Glossary\n");
-  assert.equal((await resolveTarget(".", root)).mode, "context");
-  assert.deepEqual(await resolveTarget(".lessons", root), {
-    mode: "lessons", root: lessonsRoot, dataDir: lessonsRoot, route: "#/lessons", file: false,
-  });
-  for (const [rel, route] of Object.entries({
-    python: "#/lessons/python",
-    "python/generators": "#/lessons/python/generators",
-    "python/generators/generators.md": "#/lessons/python/generators",
-    "python/generators/diagram.svg": "#/lessons/python/generators",
-    "python/generators/lab": "#/lessons/python/generators",
-    "python/generators/lab/input.txt": "#/lessons/python/generators",
-    "python/generators/lab/Read me.markdown": "#/docs/python/generators/lab/Read%20me.markdown",
-    "python/roadmap.json": "#/lessons/python",
-    "python/unfinished/diagram.svg": "#/lessons/python",
-    "learner.md": "#/lessons/learner.md",
-    "logo.svg": "#/lessons",
-  })) {
-    const target = await resolveTarget(`.lessons/${rel}`, root);
-    assert.equal(target.mode, "lessons", rel);
-    assert.equal(target.route, route, rel);
+test("only the explicit folder name selects a special view, even without markers", async (t) => {
+  const root = await makeRoot(t);
+  for (const dir of [".context", ".lessons", ".lesson", ".notes", "notes/issues"]) {
+    await mkdir(path.join(root, dir), { recursive: true });
   }
-  const nested = await resolveTarget(".lessons/nested/.lessons/other/other/other.md", root);
-  assert.equal(nested.root, path.join(lessonsRoot, "nested/.lessons"));
-  assert.equal(nested.route, "#/lessons/other/other");
-  await mkdir(path.join(root, ".notes"));
-  assert.equal((await resolveTarget(".notes", root)).mode, "docs");
+  await writeFile(path.join(root, "notes/GLOSSARY.md"), "# Just Markdown");
+
+  assert.deepEqual(await resolveTarget(".context", root), folder("context", path.join(root, ".context")));
+  assert.deepEqual(await resolveTarget(".lessons/", root), folder("lessons", path.join(root, ".lessons")));
+  assert.deepEqual(await resolveTarget(undefined, root), folder("docs", root));
+  assert.deepEqual(await resolveTarget(".", path.join(root, ".context")), folder("context", path.join(root, ".context")));
+  for (const dir of [".lesson", ".notes", "notes"]) {
+    assert.deepEqual(await resolveTarget(dir, root), folder("docs", path.join(root, dir)));
+  }
 });
 
-test("Lessons targets do not let an escaped path select a different content root", async (t) => {
-  const { root, lessonsRoot } = await makeLessons(t);
-  const outside = path.join(root, "outside.md");
-  await writeFile(outside, "# Outside\n");
-  await symlink(outside, path.join(lessonsRoot, "escaped.md"));
-  await assert.rejects(resolveTarget(".lessons/escaped.md", root), /outside .*\.lessons/);
+test("normal descendants stay libraries; exactly named folders work at any depth", async (t) => {
+  const root = await makeRoot(t);
+  const dirs = [".context/issues/demo", ".lessons/python/intro", ".context/reference/other/.lessons", ".lessons/python/.context"];
+  for (const dir of dirs) await mkdir(path.join(root, dir), { recursive: true });
+  for (const [dir, mode] of [[dirs[0], "docs"], [dirs[1], "docs"], [dirs[2], "lessons"], [dirs[3], "context"]]) {
+    assert.deepEqual(await resolveTarget(dir, root), folder(mode, path.join(root, dir)));
+  }
 });
 
-test("explicit Lessons folders in reference checkouts remain libraries", async (t) => {
-  const root = await makeTree(t);
-  const lessons = ".context/reference/other/.lessons";
-  await mkdir(path.join(root, lessons));
-  await writeFile(path.join(root, lessons, "learner.md"), "# Profile\n");
-  assert.equal((await resolveTarget(lessons, root)).mode, "docs");
-  assert.equal((await resolveTarget(`${lessons}/learner.md`, root)).route, "#/docs/learner.md");
+test("Markdown files always open as documents in a library rooted at their parent", async (t) => {
+  const root = await makeRoot(t);
+  for (const [dir, name, encoded] of [
+    [".context", "GLOSSARY.md", "GLOSSARY.md"],
+    [".context/issues/demo/tasks", "fix.md", "fix.md"],
+    [".lessons", "learner.md", "learner.md"],
+    [".lessons/python/loops", "loops.md", "loops.md"],
+    ["notes", "a # b.markdown", "a%20%23%20b.markdown"],
+  ]) {
+    const parent = path.join(root, dir);
+    await mkdir(parent, { recursive: true });
+    await writeFile(path.join(parent, name), "# Just Markdown");
+    assert.deepEqual(await resolveTarget(path.join(dir, name), root), {
+      mode: "docs", root: parent, route: `#/docs/${encoded}`, file: true,
+    });
+  }
+});
+
+test("symlink targets are classified by the name the user opens", async (t) => {
+  const root = await makeRoot(t);
+  for (const dir of [".context", "ordinary"]) await mkdir(path.join(root, dir));
+  await symlink(path.join(root, ".context"), path.join(root, "alias"), "dir");
+  await symlink(path.join(root, "ordinary"), path.join(root, ".lessons"), "dir");
+  assert.deepEqual(await resolveTarget("alias", root), folder("docs", path.join(root, "alias")));
+  assert.deepEqual(await resolveTarget(".lessons", root), folder("lessons", path.join(root, ".lessons")));
+});
+
+test("missing paths and non-Markdown files produce readable errors", async (t) => {
+  const root = await makeRoot(t);
+  await mkdir(path.join(root, ".lessons"));
+  for (const file of [".context", "README.txt", ".lessons/roadmap.json"]) {
+    await writeFile(path.join(root, file), "");
+    await assert.rejects(resolveTarget(file, root), /not a Markdown file/);
+  }
+  await assert.rejects(resolveTarget("missing.md", root), /no such file or folder/);
 });

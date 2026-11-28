@@ -14,7 +14,7 @@ import { renderLessonHeader } from "../lessons/header.js";
 function emptyArticle() {
   const page = (title, ...kids) => [el("h1", {}, [title]), el("p", { class: "empty" }, kids)];
   if (!S.tree || S.tree.ok === false) {
-    return page("No workspace found", "There is no ", cmd(".context/"), " directory here. Run ", cmd("/setup-context"), " in this project; the page picks it up on its own.");
+    return page("Content unavailable", "Leaf couldn't read the selected folder. Check the server output and try again.");
   }
   if (S.tree?.mode === "docs") {
     if (!(S.tree.sections || []).length) {

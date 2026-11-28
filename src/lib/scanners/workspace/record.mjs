@@ -5,7 +5,7 @@
  * `since`. The body keeps the rules the code must hold. The page renders the
  * record as a document and shows the front matter as record facts; the strict
  * checks stay in the skill's Python scripts. */
-import { firstH1, headings, proseOnly } from "../documents/markdown.mjs";
+import { firstH1, headings, proseOnly } from "../../documents/markdown.mjs";
 
 const TYPES = new Set(["feat", "fix", "refactor"]);
 

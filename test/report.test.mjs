@@ -32,14 +32,6 @@ const contextTree = {
       ] },
     ],
   },
-  glossary: { exists: true, path: "GLOSSARY.md" },
-  map: { records: [{ path: "map/one.md" }] },
-  issues: [{
-    slug: "demo",
-    specPath: "issues/demo/spec.md",
-    researchPath: "issues/demo/research.md",
-    tasks: [{ n: 2, path: "issues/demo/tasks/cache.md" }],
-  }],
 };
 
 test("detectedFiles lists every docs file and marks the opened document", () => {
@@ -51,26 +43,19 @@ test("detectedFiles lists every docs file and marks the opened document", () => 
   ]);
 });
 
-test("detectedFiles lists workspace files and resolves task routes", () => {
-  const files = detectedFiles(contextTree, "#/issues/demo/2");
+test("special views list their Markdown without an explicit startup document", () => {
+  const files = detectedFiles(contextTree);
   assert.deepEqual(files, [
     { path: "AGENTS.md", opened: false },
     { path: "GLOSSARY.md", opened: false },
     { path: "issues/demo/research.md", opened: false },
     { path: "issues/demo/spec.md", opened: false },
-    { path: "issues/demo/tasks/cache.md", opened: true },
+    { path: "issues/demo/tasks/cache.md", opened: false },
     { path: "map/one.md", opened: false },
   ]);
-});
-
-test("detectedFiles resolves overview and record routes", () => {
-  const overview = detectedFiles(contextTree, "#/overview/map/one.md");
-  assert.equal(overview.find((file) => file.path === "map/one.md").opened, true);
-  assert.equal(overview.filter((file) => file.opened).length, 1);
-
-  assert.equal(detectedFiles(contextTree, "#/map/one")[5].opened, true);
-  assert.equal(detectedFiles(contextTree, "#/glossary")[1].opened, true);
-  assert.equal(detectedFiles(contextTree, "#/issues/demo/research")[2].opened, true);
+  assert.deepEqual(detectedFiles({ mode: "lessons", files: [{ path: "python/intro/intro.md" }] }), [
+    { path: "python/intro/intro.md", opened: false },
+  ]);
 });
 
 test("formatFileList uses the skm-style installed/opened list", () => {

@@ -5,16 +5,13 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createRequestHandler } from "../src/server/http.mjs";
+import { selectServerMode } from "../src/server/mode.mjs";
 import { lesson, makeLessons, makeWorkspace } from "./helpers.mjs";
 
 async function listen(t, workspace, publicDir, mode = "context") {
   const nav = { order: ["issues", "glossary", "map"], hidden: ["map"], default: "issues" };
   const handler = createRequestHandler({
-    mode,
-    workspace,
-    docsRoot: null,
-    lessonsRoot: mode === "lessons" ? workspace : null,
-
+    policy: selectServerMode(mode, workspace),
     publicDir,
     clients: new Set(),
     getNav: async () => nav,

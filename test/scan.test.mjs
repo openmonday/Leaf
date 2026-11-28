@@ -1,27 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import {
-  findWorkspace, parseRecord, parseTask, readDoc, resolveDoc, scanWorkspace,
-} from "../src/lib/scan.mjs";
+import { parseRecord } from "../src/lib/scanners/workspace/record.mjs";
+import { contextConfig } from "../src/lib/config/context.mjs";
+import { scanWorkspace } from "../src/lib/scanners/workspace/scan.mjs";
+import { parseTask } from "../src/lib/scanners/workspace/task.mjs";
+import { readDoc, resolveDoc } from "../src/lib/scanners/workspace/filesystem.mjs";
 import { makeWorkspace, writeTask } from "./helpers.mjs";
-
-test("findWorkspace walks up to the .context directory", async (t) => {
-  const w = await makeWorkspace();
-  t.after(w.cleanup);
-  const nested = path.join(w.root, "src", "deep", "inside");
-  await mkdir(nested, { recursive: true });
-  assert.equal(await findWorkspace(nested), w.ws);
-});
-
-test("findWorkspace ignores a .context directory with nothing it knows", async (t) => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "leaf-empty-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  await mkdir(path.join(root, ".context", "logs"), { recursive: true });
-  assert.equal(await findWorkspace(root), null);
-});
 
 test("scanWorkspace builds the page model", async (t) => {
   const w = await makeWorkspace();
@@ -29,7 +16,7 @@ test("scanWorkspace builds the page model", async (t) => {
   await writeTask(w.tasks, 1, "Root", "done");
   await writeTask(w.tasks, 2, "Branch", "pending", "01");
 
-  const tree = await scanWorkspace(w.ws);
+  const tree = await scanWorkspace(w.ws, contextConfig);
   assert.equal(tree.ok, true);
   assert.equal(tree.mode, "context");
   assert.equal(tree.root, w.ws);
@@ -73,7 +60,7 @@ test("scanWorkspace reports dangling blockers and cycles", async (t) => {
   await writeTask(w.tasks, 2, "Cycle A", "pending", "03");
   await writeTask(w.tasks, 3, "Cycle B", "pending", "02");
 
-  const tree = await scanWorkspace(w.ws);
+  const tree = await scanWorkspace(w.ws, contextConfig);
   const messages = tree.diagnostics.map((d) => d.message);
   assert.ok(messages.some((m) => m.includes("blocked by task 99")));
   assert.ok(messages.some((m) => m.startsWith("dependency cycle:")));
@@ -87,7 +74,7 @@ test("a task number comes from the heading, so a bad heading is an error", async
   await writeTask(w.tasks, 1, "Duplicate", "pending");
   await writeFile(path.join(w.tasks, "also-one.md"), "# 01: Also one\n\nStatus: pending\n");
 
-  const tree = await scanWorkspace(w.ws);
+  const tree = await scanWorkspace(w.ws, contextConfig);
   const messages = tree.diagnostics.map((d) => `${d.severity}:${d.message}`);
   assert.ok(messages.some((m) => m.startsWith("error:task heading is not")));
   assert.ok(messages.some((m) => m.includes("task number 1 is already used")));
@@ -99,7 +86,7 @@ test("dropped tasks leave the progress count but stay in the task list", async (
   await writeTask(w.tasks, 1, "Kept", "done");
   await writeTask(w.tasks, 2, "Dropped", "dropped");
 
-  const tree = await scanWorkspace(w.ws);
+  const tree = await scanWorkspace(w.ws, contextConfig);
   assert.deepEqual(tree.issues[0].progress, { done: 1, total: 1, dropped: 1 });
   assert.deepEqual(tree.issues[0].tasks.map((x) => x.status), ["done", "dropped"]);
 });
@@ -171,7 +158,7 @@ test("a record without front matter warns and still renders", async (t) => {
   t.after(w.cleanup);
   await writeFile(path.join(w.ws, "map", "loose.md"), "# Loose\n\n## Constraints\n\n- One.\n");
 
-  const tree = await scanWorkspace(w.ws);
+  const tree = await scanWorkspace(w.ws, contextConfig);
   const diag = tree.diagnostics.find((d) => d.path === "map/loose.md");
   assert.ok(diag);
   assert.equal(diag.severity, "warn");
@@ -188,13 +175,37 @@ test("readDoc stays inside the workspace and out of reference", async (t) => {
   });
   await writeFile(path.join(outside, "secret.md"), "# Secret\n");
 
-  const doc = await readDoc(w.ws, "GLOSSARY.md");
+  const { referenceDirectory } = contextConfig;
+  const doc = await readDoc(w.ws, "GLOSSARY.md", referenceDirectory);
   assert.ok(doc.md.startsWith("# Glossary"));
-  assert.equal(await resolveDoc(w.ws, path.join(outside, "secret.md")), null);
-  assert.equal(await resolveDoc(w.ws, "../secret.md"), null);
-  assert.equal(await resolveDoc(w.ws, "/etc/passwd"), null);
-  assert.equal(await resolveDoc(w.ws, "issues/demo/spec.md") !== null, true);
-  assert.equal(await resolveDoc(w.ws, "issues/demo/spec.txt"), null);
-  assert.equal(await resolveDoc(w.ws, "reference/other/README.md"), null);
-  assert.equal(await readDoc(w.ws, "nope.md"), null);
+  assert.equal(await resolveDoc(w.ws, path.join(outside, "secret.md"), referenceDirectory), null);
+  assert.equal(await resolveDoc(w.ws, "../secret.md", referenceDirectory), null);
+  assert.equal(await resolveDoc(w.ws, "/etc/passwd", referenceDirectory), null);
+  assert.equal(await resolveDoc(w.ws, "issues/demo/spec.md", referenceDirectory) !== null, true);
+  assert.equal(await resolveDoc(w.ws, "issues/demo/spec.txt", referenceDirectory), null);
+  assert.equal(await resolveDoc(w.ws, "reference/other/README.md", referenceDirectory), null);
+  assert.equal(await readDoc(w.ws, "nope.md", referenceDirectory), null);
+});
+
+test("the workspace scanner gets its layout names from configuration", async (t) => {
+  const w = await makeWorkspace();
+  t.after(w.cleanup);
+  const layout = {
+    glossaryPath: "TERMS.md",
+    mapDirectory: "records",
+    issuesDirectory: "work",
+    referenceDirectory: "checkouts",
+  };
+  for (const [key, name] of Object.entries(layout)) {
+    await rename(path.join(w.ws, contextConfig[key]), path.join(w.ws, name));
+  }
+
+  const tree = await scanWorkspace(w.ws, layout);
+  assert.equal(tree.glossary.path, "TERMS.md");
+  assert.equal(tree.glossary.exists, true);
+  assert.equal(tree.map.path, "records");
+  assert.deepEqual(tree.map.records.map(({ slug, path }) => [slug, path]), [["one", "records/one.md"]]);
+  assert.equal(tree.issues[0].specPath, "work/demo/spec.md");
+  assert.ok(!tree.files.children.some(({ path }) => path === "checkouts"));
+  assert.equal(await readDoc(w.ws, "checkouts/other/README.md", layout.referenceDirectory), null);
 });

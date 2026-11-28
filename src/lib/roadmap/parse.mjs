@@ -1,6 +1,8 @@
 /* Validate the roadmap skill's producer contract; only structural findings
  * invalidate the plan. The filesystem scanner supplies readable articles. */
-import { isSlug } from "./layout.mjs";
+export function isSlug(value) {
+  return typeof value === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+}
 
 const STATUSES = new Set(["planned", "done", "skipped"]);
 const ROADMAP_FIELDS = new Set(["title", "goal", "lessons"]);

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { scanDocs } from "../src/lib/docs/scan.mjs";
+import { scanDocs } from "../src/lib/scanners/docs.mjs";
 import { readAsset, readMarkdown } from "../src/lib/documents/read.mjs";
 
 

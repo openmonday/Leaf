@@ -6,7 +6,7 @@ import test from "node:test";
 import {
   DEFAULT_NAV, configPath, hideSection, normalizeNav, readNav, resetNav,
   setDefault, setOrder, unhideSection, writeNav,
-} from "../src/lib/config.mjs";
+} from "../src/lib/config/navigation.mjs";
 
 test("normalizeNav fills and filters sections", () => {
   assert.deepEqual(

@@ -21,15 +21,9 @@ npm test         # run the test suite
 leaf                                    # current folder
 leaf ~/notes                            # a Markdown library
 leaf .context                           # a workspace
-leaf .lessons                           # learning overview
-leaf .lessons/python                    # the Python roadmap
-leaf .context/issues                    # issues
-leaf .context/issues/demo               # that issue's spec
-leaf .context/issues/demo/tasks/cache-the-tree.md   # that task
-leaf .context/map                       # map records
-leaf .context/map/server/http.md        # that record
-leaf .context/GLOSSARY.md               # the glossary
-leaf .context/AGENTS.md                 # any other Markdown document
+leaf .lessons                           # Lessons overview; pick a topic in the browser
+leaf .lessons/python                    # Python files as a regular Markdown library
+leaf .context/issues/demo/spec.md       # open this file in a Markdown library
 leaf open list                           # a folder literally named "list"
 leaf -- list                             # same, using the option terminator
 ```
@@ -42,15 +36,13 @@ On startup, leaf lists every Markdown file it detected in the target and marks
 the document it opened. The list uses the same `●` / `○` treatment as the
 skills manager: filled means opened, hollow means available.
 
-`leaf` decides the mode from the path. The workspace root (the folder that
-contains `.context/`), folders under `.context/`, and its documents open in the
-workspace view. Target `.lessons/` or a path inside it to open Lessons. Other
-Markdown files open as a Markdown library from their own folder. A task opens at its number route, which the page resolves from the
-`# NN: Title` heading rather than the file name. `reference/` holds checkouts of
-other projects, so it is never scanned, listed, served, or counted: a path
-inside it opens as an ordinary Markdown library. With a file the browser opens
-automatically; pass `--no-open` to keep it closed. `--port`, `--host`, and
-`--quiet` work as expected. `--check` scans without starting a server.
+`leaf` chooses the view from the name of the folder you open. Only `.context`
+and `.lessons` are special, even if they're empty. Leaf doesn't search parent
+folders or look for special folders inside the target. Opening any other folder,
+or any Markdown file, uses the Markdown library, even if the path is inside
+`.context` or `.lessons`. A file opens in a library rooted at its containing
+folder. With a file the browser opens automatically; pass `--no-open` to keep
+it closed. `--check` scans the same target without starting a server.
 
 By default, workspaces open on **Overview**, a Markdown file tree rooted at
 `.context/`: `GLOSSARY.md`, `AGENTS.md`, `issues/`, `map/`, and anything else
@@ -60,9 +52,11 @@ module folders; a record opens with its front matter as record facts: the type,
 the `since` commit, and the project files it covers. **Issues** lists each issue
 with its progress, then its spec, research report, and tasks.
 
-Opening the **Issues** section, or `.context/issues`, shows the task graph;
-clicking a node opens the task, and the spec is a click away. Edits made by you
-or an agent appear live over server-sent events. Every view can fill the browser
+Opening the **Issues** tab shows the task graph; clicking a node opens the task,
+and the spec is a click away. Task numbers come from `# NN: Title` headings,
+not filenames. The workspace view excludes `reference/`, which holds checkouts
+of other projects. Edits made by you or an agent appear live over server-sent
+events. Every view can fill the browser
 window with in-page fullscreen. The round button at the top right cycles auto,
 light, and dark; auto follows the operating system.
 
@@ -85,8 +79,6 @@ blanks the page.
 
 ```bash
 leaf .lessons                          # progress and what’s ready to learn
-leaf .lessons/python                   # one topic's roadmap
-leaf .lessons/python/loops/loops.md    # one article with its roadmap context
 leaf --check .lessons                  # counts and diagnostics; 1 on errors
 ```
 
@@ -106,8 +98,8 @@ prerequisites. Topics without a usable roadmap still show their lesson files.
 When an existing lesson is marked done on disk, the view updates in place and
 announces it. Leaf never writes the roadmap or changes a status.
 
-Opening the project root doesn't automatically open Lessons. Target `.lessons`
-explicitly; it is not a tab inside the `.context` workspace.
+Open `.lessons` itself and select a topic or article in the browser to see its
+roadmap context. Lessons is not a tab inside the `.context` workspace.
 
 ## Map records
 
@@ -219,13 +211,13 @@ them with `--host 0.0.0.0` on an untrusted network.
 ├── .context/               local workspace (not included in the repository)
 ├── src/
 │   ├── leaf.mjs            CLI entry and command dispatch
-│   ├── serve.mjs           HTTP entry and server lifecycle
+│   ├── serve.mjs           HTTP startup and server lifecycle
 │   ├── cli/                command handlers, arguments, target resolution
 │   ├── server/             read routes, SSE, static assets, watcher, reporting
 │   └── lib/
-│       ├── context/        workspace discovery, glossary, map, issues, tasks
-│       ├── docs/           Markdown library sections and tree model
-│       ├── lessons/        lesson discovery and roadmap validation
+│       ├── config/         Context and Lessons layouts, user navigation settings
+│       ├── scanners/       Markdown library, Lessons, and workspace navigation models
+│       ├── roadmap/        shared roadmap parsing and validation
 │       └── documents/      shared Markdown helpers, file discovery, safe reads
 ├── public/
 │   ├── app.js              browser entry and application wiring

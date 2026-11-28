@@ -1,6 +1,5 @@
 /* HTTP routes for reads, live events, and static assets. */
-import { readNav } from "../lib/config.mjs";
-import { selectServerMode } from "./mode.mjs";
+import { readNav } from "../lib/config/navigation.mjs";
 import { attachEventStream } from "./events.mjs";
 import { serveStatic } from "./static.mjs";
 
@@ -9,11 +8,8 @@ function json(res, code, body) {
   res.end(JSON.stringify(body));
 }
 
-export function createRequestHandler({
-  mode = "context", workspace, docsRoot, lessonsRoot, policy, publicDir, clients, getNav = readNav,
-}) {
-  const { scan, doc: read, asset: readAsset, nav } = policy
-    ?? selectServerMode(mode, mode === "docs" ? docsRoot : mode === "lessons" ? lessonsRoot : workspace);
+export function createRequestHandler({ policy, publicDir, clients, getNav = readNav }) {
+  const { scan, doc: read, asset: readAsset, nav } = policy;
 
   return async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);

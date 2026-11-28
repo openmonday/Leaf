@@ -1,7 +1,7 @@
 /* Scan issue specs, research, and tasks, collecting diagnostics. */
 import path from "node:path";
-import { firstH1, headings, titleCase } from "../documents/markdown.mjs";
-import { listDir, listSubdirs, readIfExists } from "./workspace.mjs";
+import { firstH1, headings, titleCase } from "../../documents/markdown.mjs";
+import { listDir, listSubdirs, readIfExists } from "./filesystem.mjs";
 import { detectCycles, parseTask } from "./task.mjs";
 
 const SPEC_SECTIONS = [
@@ -16,8 +16,7 @@ const SPEC_SECTIONS = [
 const MD_RE = /\.md$/i;
 const numKey = (n) => String(Number(n));
 
-async function scanIssue(assist, slug, diagnostics) {
-  const rel = `issues/${slug}`;
+async function scanIssue(assist, rel, slug, diagnostics) {
   const dir = path.join(assist, rel);
   const title = titleCase(slug);
   const specMd = await readIfExists(path.join(dir, "spec.md"));
@@ -103,10 +102,10 @@ async function scanIssue(assist, slug, diagnostics) {
 }
 
 /** Scan only the `issues/` folder. */
-export async function scanIssues(assist, diagnostics = []) {
+export async function scanIssues(assist, issuesDirectory, diagnostics) {
   const issues = [];
-  for (const slug of await listSubdirs(path.join(assist, "issues"))) {
-    issues.push(await scanIssue(assist, slug, diagnostics));
+  for (const slug of await listSubdirs(path.join(assist, issuesDirectory))) {
+    issues.push(await scanIssue(assist, `${issuesDirectory}/${slug}`, slug, diagnostics));
   }
   return issues;
 }

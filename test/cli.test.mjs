@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -88,38 +89,47 @@ test("leaf dispatches help and persists settings through the config command", as
 });
 
 test("leaf --check prints counts and diagnostics and only fails on errors", async (t) => {
-  const { root, lessonsRoot, put, roadmap } = await makeLessons(t);
-  const run = (entry, args) => spawnSync(process.execPath, [fileURLToPath(new URL(`../src/${entry}.mjs`, import.meta.url)), ...args], {
+  const { root, put, roadmap } = await makeLessons(t);
+  const leaf = fileURLToPath(new URL("../src/leaf.mjs", import.meta.url));
+  const run = (...args) => spawnSync(process.execPath, [leaf, "--check", ...args], {
     cwd: root, encoding: "utf8", timeout: 5000,
   });
   await put("python/intro/intro.md");
   await roadmap("python", [lesson("intro", "done")]);
-  let result = run("leaf", ["--check", ".lessons"]);
+  let result = run(".lessons");
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /1 topic · 1 lesson \(1 done, 0 skipped\) · 1 document/);
   assert.match(result.stdout, /no diagnostics/);
 
   await roadmap("python", [lesson("intro", "surprise"), lesson("missing", "done")]);
-  result = run("leaf", ["--check", ".lessons/python"]);
+  result = run(".lessons");
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /2 diagnostics/);
   assert.match(result.stdout, /warn\s+python\/roadmap\.json: .*status/);
   assert.match(result.stdout, /warn\s+python\/roadmap\.json: .*done, but/);
 
   await put("python/roadmap.json", "{");
-  result = run("leaf", ["--check", ".lessons"]);
+  result = run(".lessons");
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stdout, /error\s+python\/roadmap\.json: .*JSON/i);
-  const serve = run("serve", ["--lessons", lessonsRoot, "--check"]);
-  assert.equal(serve.status, 1, serve.stderr);
-  assert.equal(serve.stdout, result.stdout);
+
+  const library = run(".lessons/python");
+  assert.equal(library.status, 0, library.stderr);
+  assert.match(library.stdout, /1 section · 1 document/);
+  assert.match(library.stdout, /no diagnostics/);
 });
 
-test("leaf --check still selects the existing docs and Context scanners", async (t) => {
+test("leaf --check scans the exact selected folder without marker checks or parent discovery", async (t) => {
   const workspace = await makeWorkspace();
   t.after(workspace.cleanup);
+  await mkdir(path.join(workspace.root, "issues")); // the parent used to override .context
   const leaf = fileURLToPath(new URL("../src/leaf.mjs", import.meta.url));
-  for (const [relative, expected] of [[".", /1 issue · 0 tasks/], [".context/reference/other", /1 section · 1 document/]]) {
+  for (const [relative, expected] of [
+    [".", /0 sections · 0 documents/],
+    [".context", /1 issue · 0 tasks/],
+    [".context/issues", /1 section · 1 document/],
+    [".context/reference/other", /1 section · 1 document/],
+  ]) {
     const result = spawnSync(process.execPath, [leaf, "--check", relative], {
       cwd: workspace.root, encoding: "utf8", timeout: 5000,
     });

@@ -1,4 +1,4 @@
-import { SECTIONS } from "../lib/config.mjs";
+import { SECTIONS } from "../lib/config/navigation.mjs";
 
 const HELP = `Usage:
   leaf [open] [path] [options]
@@ -7,11 +7,10 @@ const HELP = `Usage:
   leaf config [command]
   leaf help [command]
 
-Open a Markdown file or folder in the live page. Target .lessons or a path
-inside it to see Lessons. The workspace root and its .context files and folders
-open the workspace view. Other Markdown files and folders, including explicit
-reference checkouts, open as libraries. With a file, the browser opens that
-document.
+Open a Markdown file or folder in the live page (default: current folder).
+Only folders named exactly .context or .lessons open a special view. All other
+folders and Markdown files open as libraries, even inside those folders.
+With a file, the browser opens that document.
 
 Commands:
   open [path]        Open a path (the default command)

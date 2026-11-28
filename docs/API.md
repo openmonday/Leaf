@@ -36,57 +36,43 @@ The CLI follows these conventions:
 npm link                                # once, makes `leaf` global
 leaf                                    # current folder
 leaf .context                           # workspace view
-leaf .lessons                           # Lessons Overview
-leaf .lessons/python                    # a topic roadmap
+leaf .lessons                           # Lessons overview
 leaf --check .lessons                   # check without starting a server
-leaf .context/issues                    # issues
-leaf .context/map                       # map records
-leaf .context/GLOSSARY.md               # the glossary
-leaf .context/map/server/http.md        # that record
-leaf .context/issues/demo/spec.md       # that spec
-leaf .context/issues/demo/tasks/cache.md  # that task (route uses its number)
+leaf .lessons/python                    # Python files as a Markdown library
+leaf .context/issues/demo/spec.md       # open that file as Markdown
 leaf ~/notes                            # Markdown library
 leaf ~/notes/guides/install.md          # open that document
 ```
 
-The target decides the mode:
+Only the target's final name and whether it's a folder or file determine the mode:
 
 | Target | Mode |
 | --- | --- |
-| the workspace root, or a folder under `.context/` | workspace |
-| `GLOSSARY.md`, `map/**/*.md`, an issue spec or research report, or a task | workspace |
-| any other Markdown file under `.context/` | workspace, Overview route |
-| a folder or file under `.context/reference/` | library from its own folder |
-| `.lessons/`, or a folder or file beneath it | standalone Lessons, rooted at `.lessons/` |
-| any other Markdown file | library from its own folder |
+| a folder named exactly `.context` | Context workspace |
+| a folder named exactly `.lessons` | standalone Lessons |
+| any other folder | Markdown library at that folder |
+| a Markdown file | Markdown library at its containing folder, opened to the file |
 | another non-Markdown file | error |
 
-A Markdown file opens from its own folder (`leaf notes/today.md` serves
-`notes/`). Workspace documents open at their record route; a workspace folder
-opens its section (`.context/issues` → issues, `.context/map` → the first
-record, `.context/issues/<slug>` → spec), and the workspace root opens on its
-Overview file tree. Reference checkouts are repositories, not workspace
-content, so they open as ordinary Markdown libraries. With a file the browser
-opens automatically. Options: `--no-open`, `--port <n>`, `--host <addr>`,
-`--quiet`. `--check` scans the selected mode and exits without opening a
-browser or starting a server.
+Leaf doesn't inspect the folder for markers, look for special child folders, or
+inherit a mode from a parent folder. The selected workspace or Lessons root is
+the folder you opened, not the project root. To see issues, map records, or
+lesson roadmaps, open the special folder itself and use the browser navigation.
+In Context mode, `reference/` is excluded from workspace content.
+
+With a file, the browser opens automatically. Options: `--no-open`,
+`--port <n>`, `--host <addr>`, `--quiet`. `--check` scans the selected mode and
+exits without opening a browser or starting a server.
 
 For development without the global link:
 
 ```bash
-npm start                               # local workspace, http://127.0.0.1:7777
-npm run check                           # scan once, print diagnostics, exit 1 on errors
+npm start                               # .context, http://127.0.0.1:7777
+npm run check                           # check this checkout's .context
 npm test                                # run the test suite
-node src/serve.mjs --docs ~/notes --open
-node src/serve.mjs --lessons .lessons --check
-```
-
-Use the same viewer for every project: run `leaf /path/to/project` or point
-this checkout at a workspace explicitly:
-
-```bash
-node src/serve.mjs --root /path/to/project
-node src/serve.mjs --root /path/to/project --check
+node src/leaf.mjs ~/notes --open
+node src/leaf.mjs /path/to/project/.context --check
+node src/leaf.mjs .lessons --check
 ```
 
 Projects provide the Markdown under `.context/`. Keep the shell, styles,
@@ -230,7 +216,7 @@ bundle and fonts load only for a document that contains a math delimiter.
 
 ## Lessons
 
-The served root is the nearest targeted `.lessons/`, not the project root.
+The folder you open must be named `.lessons` to start the Lessons view.
 A topic is a top-level kebab-case folder. An optional `roadmap.json` is its
 single source of lesson status. Articles remain Markdown; loose Markdown in
 Lessons is still readable. A canonical article is `<topic>/<slug>/<slug>.md`.
@@ -281,14 +267,20 @@ reject what Leaf warns about; the viewer stays usable while files are being edit
 
 ### Mode boundaries
 
-Mode selection happens before the shell scans a root. The server selects
-its scanner, read policy, and summary functions as a group; the same HTTP,
-watcher, and lifecycle handle each group. In the browser, Lessons owns its
-routes, entries and topic/lesson UI. The Markdown pipeline, live transport,
-panel controls, and dependency layout stay shared. The graph takes ordered
-nodes and prerequisite edges with explicit satisfaction; each domain owns
-what a satisfied edge means. This is composition of functions, not a viewer
-class hierarchy or a plugin API.
+The CLI chooses the mode once and hands the exact root to the server. The
+server uses that mode’s scanner, read policy, and summary functions with the
+shared HTTP, watcher, and lifecycle. The Context and Lessons layouts and the
+user’s navigation settings live in `src/lib/config`. The scanners in
+`src/lib/scanners` take the mode’s layout as input. The Lessons mode uses the
+shared topic scanner (`topics.mjs`) and applies the `lessons` mode label to its
+result. The shared `src/lib/roadmap` parser validates JSON and computes lesson
+states from the supplied article metadata without reading files.
+
+In the browser, Lessons owns its routes, entries, and topic and lesson views.
+The Markdown pipeline, live transport, panel controls, and dependency layout
+stay shared. The graph takes ordered nodes and prerequisite edges with explicit
+satisfaction; each domain owns what a satisfied edge means. This is composition
+of functions, not a viewer class hierarchy or a plugin API.
 
 ## Diagnostics
 
@@ -304,7 +296,7 @@ cycles, and record front matter that does not match the map format.
 
 ## The task graph
 
-Opening the Issues tab, or `.context/issues`, shows the task graph instead of a
+Opening the Issues tab in the Context view shows the task graph instead of a
 file. Clicking a node opens that task and syncs the rail; choosing an issue or
 the graph icon switches back to reading. The graph and article are two views of
 the same work area, so they are never shown together. Every view has an

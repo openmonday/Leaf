@@ -4,7 +4,7 @@
  * `# NN: Title` heading, a `Status:` line, a `Blocked by:` line, and the
  * sections the skills write. The file name is a slug, so the number always
  * comes from the heading. */
-import { firstH1, proseOnly } from "../documents/markdown.mjs";
+import { firstH1, proseOnly } from "../../documents/markdown.mjs";
 
 const STATUS_ALIASES = {
   pending: "pending",

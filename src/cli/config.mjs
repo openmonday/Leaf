@@ -1,7 +1,7 @@
 import {
   SECTIONS, configPath, hideSection, readNav, resetNav, setDefault, setOrder,
   unhideSection, writeNav,
-} from "../lib/config.mjs";
+} from "../lib/config/navigation.mjs";
 
 function printConfig(nav) {
   const width = 8;

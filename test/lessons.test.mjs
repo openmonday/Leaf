@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdir, symlink } from "node:fs/promises";
+import { mkdir, rename, symlink } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { scanLessons } from "../src/lib/lessons/scan.mjs";
+import { lessonsConfig } from "../src/lib/config/lessons.mjs";
+import { scanTopics } from "../src/lib/scanners/topics.mjs";
 import { lesson, makeLessons } from "./helpers.mjs";
 
 test("Lessons tree combines ordered roadmap entries and discoverable Markdown", async (t) => {
@@ -23,8 +24,7 @@ test("Lessons tree combines ordered roadmap entries and discoverable Markdown", 
     lesson("missing", "done"),
   ];
   await roadmap("python", plan, { extra: 1 });
-  const tree = await scanLessons(lessonsRoot);
-  assert.equal(tree.mode, "lessons");
+  const tree = await scanTopics(lessonsRoot, lessonsConfig);
   assert.equal(tree.ok, true);
   assert.deepEqual(tree.topics.map(({ slug }) => slug), ["empty", "python", "z-topic"]);
   assert.equal(tree.learner.path, "learner.md");
@@ -69,7 +69,7 @@ test("structural roadmap errors leave article lists intact with a diagnostic", a
   ], { title: "", goal: " " });
   await put("shape/roadmap.json", "[]");
   await roadmap("empty", []);
-  const tree = await scanLessons(lessonsRoot);
+  const tree = await scanTopics(lessonsRoot, lessonsConfig);
   for (const topic of tree.topics) {
     assert.equal(topic.roadmapPath, `${topic.slug}/roadmap.json`);
     assert.equal(topic.goal, null);
@@ -98,7 +98,7 @@ test("discovery never follows a symlinked topic, article, or roadmap", async (t)
   await symlink(path.join(lessonsRoot, "other/roadmap.json"), path.join(lessonsRoot, "topic/roadmap.json"));
   await mkdir(path.join(lessonsRoot, "topic/linked"));
   await symlink(path.join(lessonsRoot, "other/real/real.md"), path.join(lessonsRoot, "topic/linked/linked.md"));
-  const tree = await scanLessons(lessonsRoot);
+  const tree = await scanTopics(lessonsRoot, lessonsConfig);
   assert.equal(tree.learner, null);
   assert.deepEqual(tree.topics.map(({ slug }) => slug), ["other", "topic"]);
   assert.equal(tree.topics[1].roadmapPath, "topic/roadmap.json");
@@ -117,10 +117,29 @@ test("bounding loose discovery does not hide canonical articles or the profile",
   await put("z-topic/intro/intro.md");
   await put("learner.md");
   await roadmap("z-topic", [lesson("intro", "done")]);
-  const tree = await scanLessons(lessonsRoot);
+  const tree = await scanTopics(lessonsRoot, lessonsConfig);
   assert.deepEqual(tree.files.map(({ path }) => path), ["a-lab/loose.md", "learner.md", "z-topic/intro/intro.md"]);
   assert.equal(tree.topics.find(({ slug }) => slug === "z-topic").lessons[0].path, "z-topic/intro/intro.md");
   assert.equal(tree.diagnostics.length, 1);
   assert.equal(tree.diagnostics[0].severity, "warn");
   assert.match(tree.diagnostics[0].message, /loose.*limited/);
+});
+
+test("the topic scanner uses the supplied root and filenames without assigning a mode", async (t) => {
+  const { root, lessonsRoot, put } = await makeLessons(t);
+  await put("profile.md", "# My profile\n");
+  await put("python/plan.json", JSON.stringify({
+    title: "My plan", goal: "Learn Python", lessons: [lesson("intro")],
+  }));
+
+  const collection = path.join(root, "reading");
+  await rename(lessonsRoot, collection);
+
+  const tree = await scanTopics(collection, { learnerPath: "profile.md", roadmapName: "plan.json" });
+  assert.equal(tree.name, "reading");
+  assert.equal("mode" in tree, false);
+  assert.equal(tree.learner.path, "profile.md");
+  assert.equal(tree.topics[0].roadmapPath, "python/plan.json");
+  assert.equal(tree.topics[0].lessons[0].slug, "intro");
+  assert.deepEqual(tree.diagnostics, []);
 });

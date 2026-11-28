@@ -15,7 +15,7 @@ function setLive(state) {
     ? `Live: watching ${target}. Changes made by you or an agent appear here on their own.`
     : state === "stale"
       ? "Reconnecting to the local leaf server."
-      : "Offline: the local leaf server is not reachable. Restart it with node src/serve.mjs.";
+      : "Offline: the local leaf server is not reachable. Restart it with leaf <path>.";
   const label = live.querySelector("span");
   if (label) label.textContent = state === "up" ? "Live" : state === "stale" ? "Reconnecting" : "Offline";
 }

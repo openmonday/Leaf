@@ -1,5 +1,4 @@
 /* Startup and --check summaries, plus the startup file list. */
-import { LEARNER_PATH } from "../lib/lessons/layout.mjs";
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const natural = (a, b) => collator.compare(a, b);
@@ -44,19 +43,8 @@ function docsPaths(tree) {
 }
 
 function contextPaths(tree) {
-  if (tree.files?.children) {
-    const paths = [];
-    walkDocs(tree.files.children, paths);
-    return paths;
-  }
   const paths = [];
-  if (tree.glossary?.exists) paths.push(tree.glossary.path);
-  for (const record of tree.map?.records || []) paths.push(record.path);
-  for (const issue of tree.issues || []) {
-    if (issue.specPath) paths.push(issue.specPath);
-    if (issue.researchPath) paths.push(issue.researchPath);
-    for (const task of issue.tasks || []) paths.push(task.path);
-  }
+  walkDocs(tree.files?.children, paths);
   return paths;
 }
 
@@ -64,56 +52,16 @@ function decodeSegment(value) {
   try { return decodeURIComponent(value); } catch { return value; }
 }
 
-function activePath(tree, hash) {
-  const route = String(hash || "").split("?")[0];
-  if (!route) return null;
-
-  if (tree.mode === "docs" || (tree.mode === "lessons" && route.startsWith("#/docs/"))) {
-    const match = route.match(/^#\/docs\/(.+)$/);
-    return match ? match[1].split("/").map(decodeSegment).join("/") : null;
-  }
-
-  if (tree.mode === "lessons") {
-    if (route === `#/lessons/${LEARNER_PATH}`) return tree.learner?.path ?? null;
-    const match = route.match(/^#\/lessons\/([^/]+)(?:\/([^/]+))?$/);
-    if (!match) return null;
-    const topic = tree.topics.find(({ slug }) => slug === decodeSegment(match[1]));
-    if (!topic) return null;
-    if (match[2]) {
-      const slug = decodeSegment(match[2]);
-      return [...topic.lessons, ...topic.others].find((item) => item.slug === slug)?.path ?? null;
-    }
-    return topic.lessons.length ? null : topic.others[0]?.path ?? null;
-  }
-
-  if (route.startsWith("#/overview/")) {
-    return route.slice("#/overview/".length).split("/").map(decodeSegment).join("/");
-  }
-  if (route === "#/glossary") return "GLOSSARY.md";
-  if (route === "#/map") return null;
-  let match = route.match(/^#\/map\/(.+)$/);
-  if (match) return `map/${match[1].split("/").map(decodeSegment).join("/")}.md`;
-
-  if (route === "#/issues") return null;
-  match = route.match(/^#\/issues\/([^/]+)(?:\/(research|spec|\d+))?$/);
-  if (match) {
-    const slug = decodeSegment(match[1]);
-    const issue = tree.issues?.find((item) => item.slug === slug);
-    if (!issue) return null;
-    if (match[2] === "research") return issue.researchPath;
-    if (!match[2] || match[2] === "spec") return issue.specPath;
-    const n = Number(match[2]);
-    return issue.tasks?.find((task) => Number(task.n) === n)?.path || null;
-  }
-
-  return null;
+function openedDocument(hash) {
+  const match = String(hash || "").split("?")[0].match(/^#\/docs\/(.+)$/);
+  return match ? match[1].split("/").map(decodeSegment).join("/") : null;
 }
 
 /** Every Markdown file the scanner found, with the currently opened one marked. */
 export function detectedFiles(tree, hash = "") {
   const paths = tree.mode === "lessons" ? tree.files.map(({ path }) => path)
     : tree.mode === "docs" ? docsPaths(tree) : contextPaths(tree);
-  const opened = activePath(tree, hash);
+  const opened = tree.mode === "docs" ? openedDocument(hash) : null;
   return [...new Set(paths)]
     .sort(natural)
     .map((path) => ({ path, opened: path === opened }));

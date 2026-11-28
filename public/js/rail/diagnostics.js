@@ -40,7 +40,7 @@ export function diagnosticBlock() {
     })),
     el("p", { class: "diag-hint" }, [
       "Fix the file and this updates by itself. ",
-      cmd(lessonsMode() ? "leaf --check .lessons" : docsMode() ? "leaf check --docs <dir>" : "leaf check"),
+      cmd("leaf --check <path>"),
       " prints the same list.",
     ]),
   ]);

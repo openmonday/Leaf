@@ -1,11 +1,10 @@
-/* The Lessons model: discover Markdown independently of its topic's roadmap,
- * so even a broken plan leaves every readable article available. */
+/* Discover topic Markdown independently of roadmaps so broken plans don't
+ * hide readable articles. */
 import fs from "node:fs/promises";
 import path from "node:path";
 import { firstH1, isDocName, titleCase } from "../documents/markdown.mjs";
 import { readAsset, readMarkdown } from "../documents/read.mjs";
-import { LEARNER_PATH, ROADMAP_NAME, articlePath, isSlug } from "./layout.mjs";
-import { parseRoadmap } from "./roadmap.mjs";
+import { isSlug, parseRoadmap } from "../roadmap/parse.mjs";
 
 const MAX_LOOSE_FILES = 2000;
 const MAX_LOOSE_DIRS = 2000;
@@ -51,24 +50,23 @@ async function discoverLoose(root, rel, children, depth, files, state) {
   }
 }
 
-async function readRoadmap(root, topic, entry, articles, diagnostics) {
-  const rel = `${topic}/${ROADMAP_NAME}`;
+async function readRoadmap(root, rel, entry, articles, diagnostics) {
   const asset = entry.isFile() ? await readAsset(root, rel).catch(() => null) : null;
   if (!asset) {
-    diagnostics.push({ severity: "error", path: rel, message: "cannot read roadmap JSON as a regular file within the Lessons root" });
+    diagnostics.push({ severity: "error", path: rel, message: "cannot read roadmap JSON as a regular file within the collection root" });
     return null;
   }
   return parseRoadmap(asset.body.toString("utf8"), articles, rel, diagnostics);
 }
 
-export async function scanLessons(inputRoot) {
+export async function scanTopics(inputRoot, { learnerPath, roadmapName }) {
   const root = await fs.realpath(inputRoot);
   const diagnostics = [];
   const files = new Map();
   const topics = [];
   const top = await entries(root, "");
-  const learner = top.some((entry) => entry.isFile() && entry.name === LEARNER_PATH)
-    ? await readSummary(root, LEARNER_PATH) : null;
+  const learner = top.some((entry) => entry.isFile() && entry.name === learnerPath)
+    ? await readSummary(root, learnerPath) : null;
   if (learner) files.set(learner.path, learner);
 
   for (const entry of top) {
@@ -78,18 +76,19 @@ export async function scanLessons(inputRoot) {
     const articles = new Map();
     for (const child of children) {
       if (!child.isDirectory() || !isSlug(child.name)) continue;
-      const rel = articlePath(slug, child.name);
+      const rel = `${slug}/${child.name}/${child.name}.md`;
       // Use the directory entry to require the exact filename (even on a
       // case-insensitive filesystem) and to avoid following an article link.
-      const lessonFiles = await fs.readdir(path.join(root, slug, child.name), { withFileTypes: true }).catch(() => []);
-      if (!lessonFiles.some((file) => file.isFile() && file.name === `${child.name}.md`)) continue;
+      const articleFiles = await fs.readdir(path.join(root, slug, child.name), { withFileTypes: true }).catch(() => []);
+      if (!articleFiles.some((file) => file.isFile() && file.name === `${child.name}.md`)) continue;
       const summary = await readSummary(root, rel, titleCase(child.name));
       if (!summary) continue;
       files.set(rel, summary);
       articles.set(child.name, { ...summary, slug: child.name });
     }
-    const roadmapEntry = children.find(({ name }) => name === ROADMAP_NAME);
-    const roadmap = roadmapEntry ? await readRoadmap(root, slug, roadmapEntry, articles, diagnostics) : null;
+    const roadmapEntry = children.find(({ name }) => name === roadmapName);
+    const roadmapPath = roadmapEntry ? `${slug}/${roadmapName}` : null;
+    const roadmap = roadmapEntry ? await readRoadmap(root, roadmapPath, roadmapEntry, articles, diagnostics) : null;
     const lessons = roadmap?.lessons ?? [];
     const planned = new Set(lessons.map(({ slug }) => slug));
     const others = [...articles.values()].filter(({ slug }) => !planned.has(slug));
@@ -97,7 +96,7 @@ export async function scanLessons(inputRoot) {
       slug,
       title: roadmap?.title ?? titleCase(slug),
       goal: roadmap?.goal ?? null,
-      roadmapPath: roadmapEntry ? `${slug}/${ROADMAP_NAME}` : null,
+      roadmapPath,
       progress: {
         done: lessons.filter(({ status }) => status === "done").length,
         skipped: lessons.filter(({ status }) => status === "skipped").length,
@@ -116,7 +115,6 @@ export async function scanLessons(inputRoot) {
   diagnostics.sort((a, b) => Number(a.severity !== "error") - Number(b.severity !== "error"));
   return {
     ok: true,
-    mode: "lessons",
     root,
     name: path.basename(root),
     learner,
