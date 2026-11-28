@@ -1,9 +1,8 @@
-/* Running leaf servers, recorded once per user.
+/* Per-user registry of running Leaf servers.
  *
- * Each server writes a small JSON record after it starts listening and removes
- * it on the way out. `leaf list` and `leaf kill` read the same records, pruning
- * entries whose process is gone. The records are advisory state: the HTTP
- * server never depends on them.
+ * Each server writes a small JSON file after it starts listening and removes
+ * it on the way out. `leaf list` and `leaf kill` read these files and prune
+ * entries whose process is gone. The HTTP server does not depend on them.
  */
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -36,28 +35,28 @@ export function isProcessAlive(pid) {
   }
 }
 
-function validRecord(record) {
+function validEntry(entry) {
   return Boolean(
-    record
-    && Number.isInteger(record.pid)
-    && record.pid > 0
-    && Number.isInteger(record.port)
-    && record.port > 0
-    && typeof record.host === "string"
-    && ["context", "docs", "lessons"].includes(record.mode)
-    && typeof record.root === "string"
-    && typeof record.url === "string"
-    && typeof record.startedAt === "string",
+    entry
+    && Number.isInteger(entry.pid)
+    && entry.pid > 0
+    && Number.isInteger(entry.port)
+    && entry.port > 0
+    && typeof entry.host === "string"
+    && ["context", "docs", "lessons"].includes(entry.mode)
+    && typeof entry.root === "string"
+    && typeof entry.url === "string"
+    && typeof entry.startedAt === "string",
   );
 }
 
-/** Record a listening server. The write is atomic so list never sees half a file. */
-export async function registerServer(record, env = process.env) {
+/** Register a listening server. The write is atomic so list never sees half a file. */
+export async function registerServer(entry, env = process.env) {
   const dir = serverDir(env);
   await fsp.mkdir(dir, { recursive: true });
-  const file = serverFile(record.pid, env);
+  const file = serverFile(entry.pid, env);
   const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(temp, `${JSON.stringify(record, null, 2)}\n`);
+  await fsp.writeFile(temp, `${JSON.stringify(entry, null, 2)}\n`);
   await fsp.rename(temp, file);
   return file;
 }
@@ -74,7 +73,7 @@ export function unregisterServerSync(pid, env = process.env) {
   }
 }
 
-/** Live servers, oldest first. Stale or malformed records are removed. */
+/** Live servers, oldest first. Stale or malformed entries are removed. */
 export async function listServers(env = process.env) {
   const dir = serverDir(env);
   let names;
@@ -85,35 +84,35 @@ export async function listServers(env = process.env) {
     throw err;
   }
 
-  const records = await Promise.all(names.map(async (name) => {
+  const entries = await Promise.all(names.map(async (name) => {
     if (!/^\d+\.json$/.test(name)) return null;
     const file = path.join(dir, name);
-    let record;
+    let entry;
     try {
-      record = JSON.parse(await fsp.readFile(file, "utf8"));
+      entry = JSON.parse(await fsp.readFile(file, "utf8"));
     } catch {
       await fsp.rm(file, { force: true });
       return null;
     }
-    if (!validRecord(record) || String(record.pid) !== name.slice(0, -5) || !isProcessAlive(record.pid)) {
+    if (!validEntry(entry) || String(entry.pid) !== name.slice(0, -5) || !isProcessAlive(entry.pid)) {
       await fsp.rm(file, { force: true });
       return null;
     }
-    return record;
+    return entry;
   }));
 
-  return records
+  return entries
     .filter(Boolean)
     .sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.pid - b.pid);
 }
 
-/** Signal one server and forget its record. */
-export async function stopServer(record, { force = false, env = process.env } = {}) {
+/** Signal one server and remove its entry. */
+export async function stopServer(entry, { force = false, env = process.env } = {}) {
   try {
-    process.kill(record.pid, force ? "SIGKILL" : "SIGTERM");
+    process.kill(entry.pid, force ? "SIGKILL" : "SIGTERM");
   } catch (err) {
     if (err?.code !== "ESRCH") throw err;
   }
-  await unregisterServer(record.pid, env);
-  return record;
+  await unregisterServer(entry.pid, env);
+  return entry;
 }

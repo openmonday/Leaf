@@ -39,10 +39,17 @@ test("the viewer serves reads and refuses writes", async (t) => {
   assert.deepEqual(treeBody.nav, {
     order: ["issues", "glossary", "map"], hidden: ["map"], default: "issues",
   });
+  assert.deepEqual(treeBody.map.moduleFiles.map(({ path, title }) => [path, title]), [["map/one.md", "One"]]);
+  assert.equal(treeBody.issues[0].modulesPath, "issues/demo/modules.md");
+  assert.equal(treeBody.issues[0].status, "pending");
+  assert.deepEqual(treeBody.issues[0].blockedBy, []);
 
   const doc = await fetch(`${base}/api/doc?path=issues/demo/spec.md`);
   assert.equal(doc.status, 200);
   assert.match((await doc.json()).md, /Problem Statement/);
+  const modules = await fetch(`${base}/api/doc?path=issues/demo/modules.md`);
+  assert.equal(modules.status, 200);
+  assert.match((await modules.json()).md, /^# Demo: modules/);
 
   for (const method of ["POST", "PATCH", "DELETE"]) {
     const res = await fetch(`${base}/api/tasks`, { method });

@@ -2,10 +2,10 @@
 
 > Historical brief. The app now lives in `src/` (server and library) and
 > `public/` (shell, styles, client modules). The layout has been split since
-> this brief was written, and the workspace moved to `.context/` (glossary, map
-> records, issues, tasks). The visual and behaviour contracts below still
+> this brief was written, and the workspace moved to `.context/` (glossary, module files,
+> issues, tasks). The visual and behaviour contracts below still
 > apply; read "ticket" as "task", "feature" as "issue", and "architecture
-> record" as "map record". See [current commands](API.md#open-a-path).
+> note" as "module file". See [current commands](API.md#open-a-path).
 
 You are taking over a small, self-contained tool and making it beautiful, clear,
 and unmistakably Claude. This is a visual and interaction redesign, not a
@@ -15,7 +15,7 @@ contracts below are fixed.
 ## What this is
 
 `leaf` is a local web page for an engineering workspace. A project keeps a
-legacy workspace directory containing a glossary (`CONTEXT.md`), architecture records
+legacy workspace directory containing a glossary (`CONTEXT.md`), architecture notes
 (`architecture/*.md`), and feature specs with tickets (`features/<slug>/{spec.md,tickets/NN-*.md}`).
 The page renders that workspace live, and it is also the control surface an AI
 agent drives: tickets are added, edited, started, and completed by writing those
@@ -39,7 +39,7 @@ browser is enough for CSS/JS changes, while `serve.mjs` changes need a restart.
 
 ```text
 /path/to/leaf/
-├── legacy-workspace/                      sample workspace (5 tickets, 4 architecture records) — test data
+├── legacy-workspace/                      sample workspace (5 tickets, 4 architecture notes) — test data
 ├── src/                        server and library code; edit here
 │   ├── serve.mjs               HTTP server: reads, ticket writes, SSE
 │   ├── leaf.mjs                agent CLI (add / update / done / rm / list / check / page)

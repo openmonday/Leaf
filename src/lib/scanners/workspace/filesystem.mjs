@@ -1,7 +1,7 @@
 /* Filesystem access for a `.context` workspace.
  *
  * The workspace is the `.context/` directory at a project root: the glossary,
- * the map records, the issues, and checkouts of reference projects. Everything
+ * the module files, the issues, and checkouts of reference projects. Everything
  * is read-only and stays inside that directory. */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -12,17 +12,6 @@ export async function readIfExists(file) {
     return await fs.readFile(file, "utf8");
   } catch {
     return null;
-  }
-}
-
-export async function listDir(dir) {
-  try {
-    return (await fs.readdir(dir, { withFileTypes: true }))
-      .filter((d) => d.isFile() && d.name.endsWith(".md") && !d.name.startsWith("."))
-      .map((d) => d.name)
-      .sort();
-  } catch {
-    return [];
   }
 }
 

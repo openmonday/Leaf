@@ -7,7 +7,8 @@ import { readIfExists } from "./filesystem.mjs";
 import { scanWorkspaceFiles } from "./files.mjs";
 
 /** Build the navigation model for the page. */
-export async function scanWorkspace(assist, { glossaryPath, mapDirectory, issuesDirectory, referenceDirectory }) {
+export async function scanWorkspace(assist, layout) {
+  const { glossaryPath, mapDirectory, referenceDirectory } = layout;
   const diagnostics = [];
 
   const glossaryMd = await readIfExists(path.join(assist, glossaryPath));
@@ -19,7 +20,7 @@ export async function scanWorkspace(assist, { glossaryPath, mapDirectory, issues
   };
 
   const map = await scanMap(assist, mapDirectory, diagnostics);
-  const issues = await scanIssues(assist, issuesDirectory, diagnostics);
+  const issues = await scanIssues(assist, layout, diagnostics);
   const files = await scanWorkspaceFiles(assist, referenceDirectory);
 
   const severityRank = { error: 0, warn: 1 };

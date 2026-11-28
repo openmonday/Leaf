@@ -9,7 +9,7 @@ import {
   listServers, registerServer, serverFile, stopServer, unregisterServer,
 } from "../src/lib/servers.mjs";
 
-function record(pid, overrides = {}) {
+function serverEntry(pid, overrides = {}) {
   return {
     pid,
     port: 7777,
@@ -28,14 +28,14 @@ async function state(t) {
   return { LEAF_STATE_DIR: dir };
 }
 
-test("server records round-trip and stale records are pruned", async (t) => {
+test("server entries round-trip and stale entries are pruned", async (t) => {
   const env = await state(t);
-  const live = record(process.pid);
+  const live = serverEntry(process.pid);
   await registerServer(live, env);
 
   assert.deepEqual(await listServers(env), [live]);
 
-  const stale = record(2147483647, { startedAt: "2026-01-02T00:00:00.000Z" });
+  const stale = serverEntry(2147483647, { startedAt: "2026-01-02T00:00:00.000Z" });
   await writeFile(serverFile(stale.pid, env), `${JSON.stringify(stale)}\n`);
   assert.deepEqual(await listServers(env), [live]);
   await assert.rejects(readFile(serverFile(stale.pid, env)), /ENOENT/);
@@ -49,13 +49,13 @@ test("server records round-trip and stale records are pruned", async (t) => {
   assert.deepEqual(await listServers(env), []);
 });
 
-test("stopServer signals a process and removes its record", async (t) => {
+test("stopServer signals a process and removes its registry entry", async (t) => {
   const env = await state(t);
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
   t.after(() => child.kill("SIGKILL"));
   await once(child, "spawn");
 
-  const live = record(child.pid);
+  const live = serverEntry(child.pid);
   await registerServer(live, env);
   const exited = once(child, "exit");
   await stopServer(live, { env });

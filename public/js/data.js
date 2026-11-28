@@ -1,7 +1,7 @@
-/* Load the active tree and announce completed tasks or lessons. */
+/* Load the active tree and announce completed issues or lessons. */
 
 import { S } from "./state.js";
-import { num } from "./context/tasks.js";
+import { finishedIssues, issueCompletionId } from "./context/issues.js";
 import { api } from "./api.js";
 import { setLive, toast } from "./live.js";
 import { finishedLessons } from "./lessons/progress.js";
@@ -14,10 +14,6 @@ function markFinished(ids) {
   if (!ids.length) return;
   clearTimeout(doneTimer);
   doneTimer = setTimeout(() => S.justDone.clear(), 2400);
-}
-
-function allIssues(tree) {
-  return tree?.issues || [];
 }
 
 async function refreshTree() {
@@ -33,7 +29,7 @@ async function refreshTree() {
     setLive("down");
     if (!S.tree) {
       S.tree = {
-        ok: false, mode: "context", glossary: { exists: false }, map: { records: [] }, issues: [], diagnostics: [],
+        ok: false, mode: "context", glossary: { exists: false }, map: { moduleFiles: [] }, issues: [], diagnostics: [],
       };
     }
     return false;
@@ -44,21 +40,11 @@ async function refreshTree() {
     markFinished(finished.map(({ id }) => id));
     if (finished.length === 1) toast(`Done · ${finished[0].title}`);
     else if (finished.length > 1) toast(`${finished.length} lessons done · ${finished.map(({ title }) => title).join(", ")}`);
-  } else if (prev) {
-    const prevIssues = allIssues(prev);
-    const finished = [];
-    for (const issue of allIssues(S.tree)) {
-      const old = prevIssues.find((x) => x.slug === issue.slug);
-      for (const t of issue.tasks || []) {
-        const before = old?.tasks?.find((x) => x.path === t.path);
-        if (before && before.status !== "done" && t.status === "done") {
-          finished.push(t);
-        }
-      }
-    }
-    if (finished.length === 1) toast(`Done · ${num(finished[0].n)} ${finished[0].title}`);
-    else if (finished.length > 1) toast(`${finished.length} tasks done · ${finished.map((t) => num(t.n)).join(", ")}`);
-    markFinished(finished.map(({ path }) => path));
+  } else if (S.tree.mode === "context" && prev) {
+    const finished = finishedIssues(prev, S.tree);
+    markFinished(finished.map(({ slug }) => issueCompletionId(slug)));
+    if (finished.length === 1) toast(`Done · ${finished[0].title}`);
+    else if (finished.length > 1) toast(`${finished.length} issues done · ${finished.map(({ title }) => title).join(", ")}`);
   }
   return true;
 }

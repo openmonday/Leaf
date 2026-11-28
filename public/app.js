@@ -7,14 +7,13 @@ import { actions } from "./js/actions.js";
 import { S, docsMode, lessonsMode } from "./js/state.js";
 import { defaultDocsEntry, docsSections } from "./js/routing/entries.js";
 import { configuredDefault, tabDefs } from "./js/tabs.js";
-import { connectEvents, scheduleRefresh } from "./js/live.js";
-import { defaultEntry, entryForTab, readHash, writeHash, writeTabHash } from "./js/routing/hash.js";
+import { connectEvents } from "./js/live.js";
+import { defaultEntry, entryForTab, readHash, writeHash } from "./js/routing/hash.js";
 import { loadEntry, open } from "./js/navigation.js";
 import { refreshTree } from "./js/data.js";
 import { render, renderTabs } from "./js/render.js";
-import { renderRail } from "./js/rail/index.js";
 import { renderGraph } from "./js/graph/index.js";
-import { initPanel, initRailSplit, showArticle, showGraph } from "./js/panel.js";
+import { initPanel, initRailSplit, showArticle } from "./js/panel.js";
 import { initTheme } from "./js/theme.js";
 import { tabs } from "./js/refs.js";
 
@@ -22,10 +21,8 @@ Object.assign(actions, {
   open,
   loadEntry,
   render,
-  renderRail,
   renderGraph,
   refreshTree,
-  scheduleRefresh,
   showArticle,
 });
 
@@ -35,16 +32,11 @@ function bindTabs() {
     if (!b || !tabs.contains(b)) return;
     S.tab = b.dataset.tab;
     const loc = readHash();
-    const graphLanding = !docsMode() && S.tab === "issues";
-    let entry = loc && loc.tab === S.tab && !graphLanding && !lessonsMode() ? loc.entry : null;
-    if (!entry) entry = entryForTab(S.tab);
+    const atIssuesTab = !docsMode() && !lessonsMode() && S.tab === "issues";
+    const entry = !atIssuesTab && !lessonsMode() && loc?.tab === S.tab && loc.entry
+      || entryForTab(S.tab);
     await loadEntry(entry, { silent: true });
-    if (graphLanding) {
-      showGraph();
-      writeTabHash("issues");
-    } else {
-      writeHash(entry);
-    }
+    writeHash(entry);
     renderTabs();
   });
 }
@@ -69,26 +61,17 @@ async function boot() {
   }
   const entry = loc ? (loc.entry || entryForTab(loc.tab)) : defaultEntry();
   if (!loc && docsMode() && entry) S.tab = entry.tab;
-  const graphLanding = !docsMode() && (loc ? loc.tab === "issues" && !loc.entry : S.tab === "issues");
   await loadEntry(entry, { silent: true });
-  if (graphLanding) {
-    showGraph();
-    writeTabHash("issues");
-  } else if (entry) writeHash(entry);
-  else {
-    await render();
-    writeTabHash(S.tab);
-  }
+  writeHash(entry);
   connectEvents();
 }
 
 window.addEventListener("hashchange", async () => {
   const loc = readHash();
   if (!loc) return;
-  if (lessonsMode()) writeHash(loc.entry);
+  if (lessonsMode() || loc.entry?.kind === "issues-overview") writeHash(loc.entry);
   S.tab = loc.tab;
   await loadEntry(loc.entry || entryForTab(loc.tab), { silent: true });
-  if (!docsMode() && loc.tab === "issues" && !loc.entry) showGraph();
   renderTabs();
 });
 

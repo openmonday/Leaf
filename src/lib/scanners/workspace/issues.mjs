@@ -1,111 +1,100 @@
-/* Scan issue specs, research, and tasks, collecting diagnostics. */
+/* Scan issue specs and their companion documents, then check cross-issue blockers. */
 import path from "node:path";
-import { firstH1, headings, titleCase } from "../../documents/markdown.mjs";
-import { listDir, listSubdirs, readIfExists } from "./filesystem.mjs";
-import { detectCycles, parseTask } from "./task.mjs";
+import { headings, proseOnly, titleCase } from "../../documents/markdown.mjs";
+import { listSubdirs, readDoc, resolveDoc } from "./filesystem.mjs";
 
 const SPEC_SECTIONS = [
-  "Problem Statement",
-  "Solution",
-  "User Stories",
-  "Implementation Decisions",
-  "Constraints",
-  "Testing Decisions",
-  "Out of Scope",
+  "Problem Statement", "Solution", "Scenarios", "Implementation Decisions",
+  "Constraints", "Out of Scope", "Verification",
 ];
-const MD_RE = /\.md$/i;
-const numKey = (n) => String(Number(n));
+const STATUSES = new Set(["pending", "in-progress", "done", "dropped"]);
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-async function scanIssue(assist, rel, slug, diagnostics) {
-  const dir = path.join(assist, rel);
-  const title = titleCase(slug);
-  const specMd = await readIfExists(path.join(dir, "spec.md"));
-  const specPath = specMd == null ? null : `${rel}/spec.md`;
-
-  if (specMd != null) {
-    if (firstH1(specMd)) {
-      diagnostics.push({ severity: "warn", path: specPath, message: "spec has an H1; specs start at ## Problem Statement" });
-    }
-    for (const section of SPEC_SECTIONS) {
-      if (!new RegExp(`^##\\s*${section}`, "im").test(specMd)) {
-        diagnostics.push({ severity: "warn", path: specPath, message: `spec is missing "## ${section}"` });
-      }
-    }
-  } else {
-    diagnostics.push({
-      severity: "warn",
-      path: rel,
-      message: "issue has no spec.md; run /to-spec to create one",
-    });
+function parseSpec(md, warn, error) {
+  const outline = headings(md);
+  const title = outline[0]?.level === 1 ? outline[0].text : null;
+  if (!title) warn("spec must start with a # Title heading");
+  const sections = new Set(outline.filter(({ level }) => level === 2).map(({ text }) => text.toLowerCase()));
+  for (const name of SPEC_SECTIONS) {
+    if (!sections.has(name.toLowerCase())) warn(`spec is missing "## ${name}"`);
   }
 
-  const researchMd = await readIfExists(path.join(dir, "research.md"));
-  const researchPath = researchMd == null ? null : `${rel}/research.md`;
+  // Do not treat examples or prose in the spec body as issue metadata.
+  const [header] = proseOnly(md).split(/^#{2,6}[ \t]+/m, 1);
+  const statuses = [...header.matchAll(/^Status:[ \t]*(.*)$/gm)];
+  const statusRaw = statuses[0]?.[1].trim() || null;
+  const status = statuses.length === 1 && STATUSES.has(statusRaw) ? statusRaw : "unknown";
+  if (status === "unknown") error("spec needs one Status line: pending, in-progress, done, or dropped");
 
-  const taskFiles = (await listDir(path.join(dir, "tasks"))).filter((f) => MD_RE.test(f));
-  const tasks = [];
-  const seen = new Map();
-  for (const file of taskFiles) {
-    const p = `${rel}/tasks/${file}`;
-    const md = await readIfExists(path.join(dir, "tasks", file));
-    if (md == null) continue;
-    const t = parseTask(md);
-    if (t.n == null) {
-      diagnostics.push({ severity: "error", path: p, message: 'task heading is not "# NN: Title", so it has no number' });
-    } else if (seen.has(numKey(t.n))) {
-      diagnostics.push({ severity: "error", path: p, message: `task number ${t.n} is already used by ${seen.get(numKey(t.n))}` });
-    } else {
-      seen.set(numKey(t.n), p);
-    }
-    if (t.statusRaw === "unspecified") {
-      diagnostics.push({ severity: "error", path: p, message: "task has no Status line" });
-    } else if (t.status === "unknown") {
-      diagnostics.push({ severity: "warn", path: p, message: `unknown task status "${t.statusRaw}"; use pending, in-progress, done, or dropped` });
-    }
-    if (!t.hasAcceptance) {
-      diagnostics.push({ severity: "warn", path: p, message: 'task has no "## Acceptance criteria" section' });
-    }
-    tasks.push({ ...t, path: p });
-  }
-
-  tasks.sort((a, b) => (a.n ?? Number.MAX_SAFE_INTEGER) - (b.n ?? Number.MAX_SAFE_INTEGER)
-    || a.path.localeCompare(b.path));
-
-  const byN = new Map(tasks.filter((t) => t.n != null).map((t) => [numKey(t.n), t]));
-  for (const t of tasks) {
-    for (const b of t.blockedBy) {
-      const blocker = byN.get(numKey(b));
-      if (!blocker) {
-        diagnostics.push({ severity: "error", path: t.path, message: `blocked by task ${b}, which does not exist` });
-      } else if (blocker.status === "dropped") {
-        diagnostics.push({ severity: "warn", path: t.path, message: `blocked by task ${b}, which is dropped` });
-      }
-    }
-  }
-  for (const cycle of detectCycles(tasks.filter((t) => t.n != null))) {
-    diagnostics.push({ severity: "error", path: `${rel}/tasks`, message: `dependency cycle: ${cycle}` });
-  }
-
-  const open = tasks.filter((t) => t.status !== "dropped");
-  const done = open.filter((t) => t.status === "done").length;
+  const blockers = [...header.matchAll(/^Blocked by:[ \t]*(.*)$/gm)];
+  const raw = blockers[0]?.[1].trim();
+  const slugs = raw === "None" ? [] : (raw || "").split(",").map((slug) => slug.trim());
+  const blockersValid = blockers.length === 1 && slugs.every((slug) => SLUG.test(slug));
+  if (!blockersValid) error("spec needs one Blocked by line: None or a comma-separated list of issue slugs");
 
   return {
-    slug,
-    path: rel,
-    title,
-    specPath,
-    specHeadings: specMd ? headings(specMd).map((h) => h.text) : [],
-    researchPath,
-    tasks,
-    progress: { done, total: open.length, dropped: tasks.length - open.length },
+    title, specHeadings: outline.map(({ text }) => text),
+    status, statusRaw, blockedBy: blockersValid ? [...new Set(slugs)] : [], blockersValid,
   };
 }
 
-/** Scan only the `issues/` folder. */
-export async function scanIssues(assist, issuesDirectory, diagnostics) {
-  const issues = [];
-  for (const slug of await listSubdirs(path.join(assist, issuesDirectory))) {
-    issues.push(await scanIssue(assist, `${issuesDirectory}/${slug}`, slug, diagnostics));
+async function scanIssue(root, layout, slug, diagnostics) {
+  const { issuesDirectory, issueFiles, referenceDirectory } = layout;
+  const rel = `${issuesDirectory}/${slug}`;
+  const specPath = `${rel}/${issueFiles.spec}`;
+  const modulesPath = `${rel}/${issueFiles.modules}`;
+  const researchPath = `${rel}/${issueFiles.research}`;
+  const [spec, modules, research] = await Promise.all([
+    readDoc(root, specPath, referenceDirectory).catch(() => null),
+    resolveDoc(root, modulesPath, referenceDirectory),
+    resolveDoc(root, researchPath, referenceDirectory),
+  ]);
+  const push = (severity, path, message) => diagnostics.push({ severity, path, message });
+  if (!spec) push("warn", rel, `issue has no readable ${issueFiles.spec}; run /to-issues to create it`);
+  if (!modules) push("warn", rel, `issue has no readable ${issueFiles.modules}; run /to-issues to create it`);
+  const parsed = spec ? parseSpec(spec.md,
+    (message) => push("warn", specPath, message),
+    (message) => push("error", specPath, message)) : {
+    specHeadings: [], status: "unknown", statusRaw: null, blockedBy: [], blockersValid: false,
+  };
+  return {
+    ...parsed, slug, path: rel, title: parsed.title || titleCase(slug),
+    specPath: spec ? specPath : null,
+    modulesPath: modules ? modulesPath : null,
+    researchPath: research ? researchPath : null,
+  };
+}
+
+function checkBlockers(issues, diagnostics) {
+  const bySlug = new Map(issues.filter(({ specPath }) => specPath).map((issue) => [issue.slug, issue]));
+  const active = new Set();
+  const visited = new Set();
+  const error = (issue, message) => diagnostics.push({ severity: "error", path: issue.specPath, message });
+  function walk(issue) {
+    if (visited.has(issue.slug)) return;
+    active.add(issue.slug);
+    for (const slug of issue.blockedBy) {
+      const blocker = bySlug.get(slug);
+      if (!blocker) {
+        error(issue, `blocked by "${slug}", which has no readable issue spec`);
+      } else if (active.has(slug)) {
+        const trail = [...active];
+        error(issue, `dependency cycle: ${[...trail.slice(trail.indexOf(slug)), slug].join(" → ")}`);
+      } else {
+        walk(blocker);
+      }
+    }
+    active.delete(issue.slug);
+    visited.add(issue.slug);
   }
+  for (const issue of bySlug.values()) walk(issue);
+}
+
+export async function scanIssues(root, layout, diagnostics) {
+  const issues = [];
+  for (const slug of await listSubdirs(path.join(root, layout.issuesDirectory))) {
+    issues.push(await scanIssue(root, layout, slug, diagnostics));
+  }
+  checkBlockers(issues, diagnostics);
   return issues;
 }

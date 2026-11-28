@@ -1,20 +1,18 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { parseRecord } from "../src/lib/scanners/workspace/record.mjs";
+import { parseModuleFile } from "../src/lib/scanners/workspace/module-file.mjs";
 import { contextConfig } from "../src/lib/config/context.mjs";
 import { scanWorkspace } from "../src/lib/scanners/workspace/scan.mjs";
-import { parseTask } from "../src/lib/scanners/workspace/task.mjs";
 import { readDoc, resolveDoc } from "../src/lib/scanners/workspace/filesystem.mjs";
-import { makeWorkspace, writeTask } from "./helpers.mjs";
+import { makeWorkspace, MODULES_MD, SPEC_MD } from "./helpers.mjs";
 
-test("scanWorkspace builds the page model", async (t) => {
+test("scanWorkspace builds the page model from issue specs and companion documents", async (t) => {
   const w = await makeWorkspace();
   t.after(w.cleanup);
-  await writeTask(w.tasks, 1, "Root", "done");
-  await writeTask(w.tasks, 2, "Branch", "pending", "01");
+  await writeFile(path.join(w.issue, "research.md"), "# Research\n");
 
   const tree = await scanWorkspace(w.ws, contextConfig);
   assert.equal(tree.ok, true);
@@ -24,108 +22,99 @@ test("scanWorkspace builds the page model", async (t) => {
     exists: true,
     path: "GLOSSARY.md",
     title: "Glossary",
-    headings: ["Workspace", "Task"],
+    headings: ["Workspace", "Issue"],
   });
-  assert.deepEqual(tree.map.records.map((r) => r.slug), ["one"]);
-  assert.deepEqual(tree.map.records[0].files, ["src/one.mjs"]);
-  assert.equal(tree.map.records[0].type, "feat");
-  assert.equal(tree.map.records[0].title, "One");
-  assert.equal(tree.issues.length, 1);
+  assert.deepEqual(tree.map.moduleFiles.map((r) => r.slug), ["one"]);
+  assert.deepEqual(tree.map.moduleFiles[0].files, ["src/one.mjs"]);
+  assert.equal(tree.map.moduleFiles[0].type, "feat");
+  assert.equal(tree.map.moduleFiles[0].title, "One");
 
   assert.equal(tree.files.name, path.basename(w.ws));
   assert.equal(tree.files.path, "");
   assert.deepEqual(tree.files.children.map((n) => [n.type, n.path]), [
-    ["file", "GLOSSARY.md"],
-    ["dir", "issues"],
-    ["dir", "map"],
+    ["file", "GLOSSARY.md"], ["dir", "issues"], ["dir", "map"],
   ], "reference/ must stay out of the Overview tree");
 
-  const issue = tree.issues[0];
-  assert.equal(issue.slug, "demo");
-  assert.equal(issue.title, "Demo");
-  assert.equal(issue.specPath, "issues/demo/spec.md");
-  assert.equal(issue.researchPath, null);
-  assert.deepEqual(issue.progress, { done: 1, total: 2, dropped: 0 });
-  assert.deepEqual(issue.tasks.map((x) => [x.n, x.status, x.blockedBy]), [
-    [1, "done", []],
-    [2, "pending", ["01"]],
+  assert.deepEqual(tree.issues, [{
+    slug: "demo", title: "Demo", path: "issues/demo",
+    specPath: "issues/demo/spec.md", modulesPath: "issues/demo/modules.md", researchPath: "issues/demo/research.md",
+    specHeadings: ["Demo", "Problem Statement", "Solution", "Scenarios", "Implementation Decisions", "Constraints", "Out of Scope", "Verification"],
+    status: "pending", statusRaw: "pending", blockedBy: [], blockersValid: true,
+  }]);
+  assert.deepEqual(tree.diagnostics, []);
+});
+
+async function writeIssue(ws, slug, { title = slug, status = "pending", blockers = "None" } = {}) {
+  const dir = path.join(ws, "issues", slug);
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, "spec.md"), SPEC_MD.replace("# Demo", `# ${title}`)
+    .replace("Status: pending", `Status: ${status}`).replace("Blocked by: None", `Blocked by: ${blockers}`));
+  await writeFile(path.join(dir, "modules.md"), MODULES_MD);
+}
+
+test("issue titles, statuses, and comma-separated blockers come from the spec header", async (t) => {
+  const w = await makeWorkspace();
+  t.after(w.cleanup);
+  await writeIssue(w.ws, "write-schema", { title: "Write a schema", status: "done" });
+  await writeIssue(w.ws, "add-route", { title: "Add the route", status: "in-progress", blockers: "write-schema, demo" });
+  await writeIssue(w.ws, "skip-this", { status: "dropped" });
+  const tree = await scanWorkspace(w.ws, contextConfig);
+  assert.deepEqual(tree.issues.map(({ slug, title, status, blockedBy }) => [slug, title, status, blockedBy]), [
+    ["add-route", "Add the route", "in-progress", ["write-schema", "demo"]],
+    ["demo", "Demo", "pending", []],
+    ["skip-this", "skip-this", "dropped", []],
+    ["write-schema", "Write a schema", "done", []],
   ]);
   assert.deepEqual(tree.diagnostics, []);
 });
 
-test("scanWorkspace reports dangling blockers and cycles", async (t) => {
+test("the scanner diagnoses missing issue specs and cycles in workspace-wide blockers", async (t) => {
   const w = await makeWorkspace();
   t.after(w.cleanup);
-  await writeTask(w.tasks, 1, "Missing blocker", "pending", "99");
-  await writeTask(w.tasks, 2, "Cycle A", "pending", "03");
-  await writeTask(w.tasks, 3, "Cycle B", "pending", "02");
-
+  await mkdir(path.join(w.ws, "issues", "research-only"));
+  await writeFile(path.join(w.ws, "issues/research-only/research.md"), "# Investigate\n");
+  await writeIssue(w.ws, "bad-blocker", { blockers: "missing, research-only" });
+  await writeIssue(w.ws, "cycle-a", { blockers: "cycle-b" });
+  await writeIssue(w.ws, "cycle-b", { blockers: "cycle-a" });
+  await writeIssue(w.ws, "self", { blockers: "self" });
   const tree = await scanWorkspace(w.ws, contextConfig);
-  const messages = tree.diagnostics.map((d) => d.message);
-  assert.ok(messages.some((m) => m.includes("blocked by task 99")));
-  assert.ok(messages.some((m) => m.startsWith("dependency cycle:")));
-  assert.ok(tree.diagnostics.every((d) => d.severity === "error"));
+  const incomplete = tree.issues.find(({ slug }) => slug === "research-only");
+  assert.equal(incomplete.specPath, null);
+  assert.equal(incomplete.modulesPath, null);
+  assert.equal(incomplete.researchPath, "issues/research-only/research.md");
+  assert.equal(incomplete.status, "unknown");
+  const errors = tree.diagnostics.filter(({ severity }) => severity === "error");
+  assert.deepEqual(errors.map(({ path }) => path), [
+    "issues/bad-blocker/spec.md", "issues/bad-blocker/spec.md", "issues/cycle-b/spec.md", "issues/self/spec.md",
+  ]);
+  for (const [i, text] of ['"missing"', '"research-only"', "cycle-a → cycle-b → cycle-a", "self → self"].entries()) {
+    assert.ok(errors[i].message.includes(text));
+  }
+  assert.ok(tree.diagnostics.some(({ message }) => message.includes("no readable spec.md")));
+  assert.ok(tree.diagnostics.some(({ message }) => message.includes("no readable modules.md")));
 });
 
-test("a task number comes from the heading, so a bad heading is an error", async (t) => {
+test("invalid spec metadata is diagnosed without treating body examples as metadata", async (t) => {
   const w = await makeWorkspace();
   t.after(w.cleanup);
-  await writeFile(path.join(w.tasks, "no-number.md"), "# A task without a number\n\nStatus: pending\n");
-  await writeTask(w.tasks, 1, "Duplicate", "pending");
-  await writeFile(path.join(w.tasks, "also-one.md"), "# 01: Also one\n\nStatus: pending\n");
-
+  await writeFile(path.join(w.issue, "spec.md"), SPEC_MD.replace("Status: pending", "Status: someday")
+    .replace("Blocked by: None", "Blocked by: #01, 02").replace("## Scenarios", "### Scenarios")
+    + "\nStatus: done\nBlocked by: None\n");
   const tree = await scanWorkspace(w.ws, contextConfig);
-  const messages = tree.diagnostics.map((d) => `${d.severity}:${d.message}`);
-  assert.ok(messages.some((m) => m.startsWith("error:task heading is not")));
-  assert.ok(messages.some((m) => m.includes("task number 1 is already used")));
+  const [issue] = tree.issues;
+  assert.equal(issue.status, "unknown");
+  assert.equal(issue.statusRaw, "someday");
+  assert.deepEqual(issue.blockedBy, []);
+  assert.equal(issue.blockersValid, false);
+  assert.deepEqual(tree.diagnostics.map(({ severity, message }) => [severity, message.split(":")[0]]), [
+    ["error", "spec needs one Status line"],
+    ["error", "spec needs one Blocked by line"],
+    ["warn", 'spec is missing "## Scenarios"'],
+  ]);
 });
 
-test("dropped tasks leave the progress count but stay in the task list", async (t) => {
-  const w = await makeWorkspace();
-  t.after(w.cleanup);
-  await writeTask(w.tasks, 1, "Kept", "done");
-  await writeTask(w.tasks, 2, "Dropped", "dropped");
-
-  const tree = await scanWorkspace(w.ws, contextConfig);
-  assert.deepEqual(tree.issues[0].progress, { done: 1, total: 1, dropped: 1 });
-  assert.deepEqual(tree.issues[0].tasks.map((x) => x.status), ["done", "dropped"]);
-});
-
-test("parseTask normalizes status, owner, and blockers", () => {
-  const parsed = parseTask(`# 04: Cache the tree
-
-Status: in-progress (feature/cache)
-Blocked by: #01, 02
-
-## Acceptance criteria
-
-- [x] One
-- [ ] Two
-`);
-  assert.equal(parsed.n, 4);
-  assert.equal(parsed.title, "Cache the tree");
-  assert.equal(parsed.titleOk, true);
-  assert.equal(parsed.status, "in-progress");
-  assert.equal(parsed.owner, "feature/cache");
-  assert.equal(parsed.statusRaw, "in-progress (feature/cache)");
-  assert.deepEqual(parsed.blockedBy, ["01", "02"]);
-  assert.equal(parsed.checks, 2);
-  assert.equal(parsed.checked, 1);
-  assert.equal(parsed.hasAcceptance, true);
-
-  const unblocked = parseTask("# 05: Free\n\nStatus: pending\nBlocked by: None\n");
-  assert.deepEqual(unblocked.blockedBy, []);
-
-  const dropped = parseTask("# 06: Gone\n\nStatus: dropped\n");
-  assert.equal(dropped.status, "dropped");
-
-  const unknown = parseTask("# 07: Odd\n\nStatus: someday\n");
-  assert.equal(unknown.status, "unknown");
-  assert.equal(unknown.statusRaw, "someday");
-});
-
-test("parseRecord reads the limited front matter and the rules", () => {
-  const record = parseRecord(`---
+test("parseModuleFile reads the limited front matter and the rules", () => {
+  const moduleFile = parseModuleFile(`---
 type: refactor
 files:
   - src/payments/
@@ -143,17 +132,17 @@ The service delegates processing to providers.
 ## Violations
 - 9f2c1ab src/payments/retry.py: reuses the charge id; breaks "Retries are idempotent".
 `);
-  assert.deepEqual(record.problems, []);
-  assert.equal(record.type, "refactor");
-  assert.equal(record.since, "abc123f");
-  assert.deepEqual(record.files, ["src/payments/", "config/payment.json"]);
-  assert.equal(record.title, "Payment processing");
-  assert.deepEqual(record.constraints, ["Never log card numbers: protects sensitive data."]);
-  assert.equal(record.hasArchitecture, true);
-  assert.equal(record.violations.length, 1);
+  assert.deepEqual(moduleFile.problems, []);
+  assert.equal(moduleFile.type, "refactor");
+  assert.equal(moduleFile.since, "abc123f");
+  assert.deepEqual(moduleFile.files, ["src/payments/", "config/payment.json"]);
+  assert.equal(moduleFile.title, "Payment processing");
+  assert.deepEqual(moduleFile.constraints, ["Never log card numbers: protects sensitive data."]);
+  assert.equal(moduleFile.hasArchitecture, true);
+  assert.equal(moduleFile.violations.length, 1);
 });
 
-test("a record without front matter warns and still renders", async (t) => {
+test("a module file without front matter warns and still renders", async (t) => {
   const w = await makeWorkspace();
   t.after(w.cleanup);
   await writeFile(path.join(w.ws, "map", "loose.md"), "# Loose\n\n## Constraints\n\n- One.\n");
@@ -163,7 +152,7 @@ test("a record without front matter warns and still renders", async (t) => {
   assert.ok(diag);
   assert.equal(diag.severity, "warn");
   assert.match(diag.message, /front matter/);
-  assert.equal(tree.map.records.length, 2);
+  assert.equal(tree.map.moduleFiles.length, 2);
 });
 
 test("readDoc stays inside the workspace and out of reference", async (t) => {
@@ -192,7 +181,7 @@ test("the workspace scanner gets its layout names from configuration", async (t)
   t.after(w.cleanup);
   const layout = {
     glossaryPath: "TERMS.md",
-    mapDirectory: "records",
+    mapDirectory: "project-map",
     issuesDirectory: "work",
     referenceDirectory: "checkouts",
   };
@@ -200,12 +189,21 @@ test("the workspace scanner gets its layout names from configuration", async (t)
     await rename(path.join(w.ws, contextConfig[key]), path.join(w.ws, name));
   }
 
+  layout.issueFiles = { spec: "plan.md", modules: "changes.md", research: "notes.md" };
+  const issue = path.join(w.ws, layout.issuesDirectory, "demo");
+  await rename(path.join(issue, "spec.md"), path.join(issue, layout.issueFiles.spec));
+  await rename(path.join(issue, "modules.md"), path.join(issue, layout.issueFiles.modules));
+  await writeFile(path.join(issue, layout.issueFiles.research), "# Notes\n");
+
   const tree = await scanWorkspace(w.ws, layout);
   assert.equal(tree.glossary.path, "TERMS.md");
   assert.equal(tree.glossary.exists, true);
-  assert.equal(tree.map.path, "records");
-  assert.deepEqual(tree.map.records.map(({ slug, path }) => [slug, path]), [["one", "records/one.md"]]);
-  assert.equal(tree.issues[0].specPath, "work/demo/spec.md");
+  assert.equal(tree.map.path, "project-map");
+  assert.deepEqual(tree.map.moduleFiles.map(({ slug, path }) => [slug, path]), [["one", "project-map/one.md"]]);
+  assert.equal(tree.issues[0].specPath, "work/demo/plan.md");
+  assert.equal(tree.issues[0].modulesPath, "work/demo/changes.md");
+  assert.equal(tree.issues[0].researchPath, "work/demo/notes.md");
+  assert.deepEqual(tree.diagnostics, []);
   assert.ok(!tree.files.children.some(({ path }) => path === "checkouts"));
   assert.equal(await readDoc(w.ws, "checkouts/other/README.md", layout.referenceDirectory), null);
 });

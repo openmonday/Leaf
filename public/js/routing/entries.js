@@ -2,13 +2,25 @@
 
 import { S } from "../state.js";
 import { lessonsEntryForPath } from "../lessons/routes.js";
+import { ISSUE_DOCUMENTS } from "../context/issues.js";
+
+function issuesOverviewEntry() {
+  return { kind: "issues-overview", tab: "issues", title: "Issues" };
+}
+
+function issueDocumentEntry(issue, kind) {
+  const { field, label } = ISSUE_DOCUMENTS[kind];
+  const path = issue?.[field];
+  if (!path) return null;
+  return { kind, path, title: kind === "spec" ? issue.title : label, tab: "issues", issue };
+}
 
 function issueBySlug(slug) {
   return (S.tree?.issues || []).find((issue) => issue.slug === slug) || null;
 }
 
-function recordBySlug(slug) {
-  return (S.tree?.map?.records || []).find((record) => record.slug === slug) || null;
+function moduleFileBySlug(slug) {
+  return (S.tree?.map?.moduleFiles || []).find((moduleFile) => moduleFile.slug === slug) || null;
 }
 
 function docsSections() {
@@ -73,8 +85,16 @@ function defaultDocsEntry() {
 }
 
 function overviewEntryForPath(path) {
-  const entry = entryForPath(path);
-  return entry ? { ...entry, tab: "overview" } : null;
+  const file = findTreeFile(S.tree?.files?.children || S.tree?.files || [], path);
+  if (!file) return null;
+  return {
+    kind: "doc",
+    path,
+    title: file.title || file.name,
+    tab: "overview",
+    section: { key: "overview", title: "Overview", kind: "overview" },
+    file,
+  };
 }
 
 function firstOverviewEntry() {
@@ -90,31 +110,17 @@ function entryForPath(path) {
   if (t.glossary?.exists && t.glossary.path === path) {
     return { kind: "glossary", path, title: t.glossary.title || "Glossary", tab: "glossary" };
   }
-  const record = (t.map?.records || []).find((item) => item.path === path);
-  if (record) return { kind: "record", path, title: record.title, tab: "map", record };
+  const moduleFile = (t.map?.moduleFiles || []).find((item) => item.path === path);
+  if (moduleFile) return { kind: "module-file", path, title: moduleFile.title, tab: "map", moduleFile };
   for (const issue of t.issues || []) {
-    if (issue.specPath === path) return { kind: "spec", path, title: issue.title, tab: "issues", issue };
-    if (issue.researchPath === path) {
-      return { kind: "research", path, title: "Research", tab: "issues", issue };
+    for (const [kind, { field }] of Object.entries(ISSUE_DOCUMENTS)) {
+      if (issue[field] === path) return issueDocumentEntry(issue, kind);
     }
-    const task = (issue.tasks || []).find((item) => item.path === path);
-    if (task) return { kind: "task", path, title: task.title, tab: "issues", issue, task };
   }
-  const file = findTreeFile(t.files?.children || t.files || [], path);
-  if (file) {
-    return {
-      kind: "doc",
-      path,
-      title: file.title || file.name,
-      tab: "overview",
-      section: { key: "overview", title: "Overview", kind: "overview" },
-      file,
-    };
-  }
-  return null;
+  return overviewEntryForPath(path);
 }
 
 export {
-  entryForPath, firstOverviewEntry, issueBySlug, recordBySlug,
+  entryForPath, firstOverviewEntry, overviewEntryForPath, issueBySlug, issueDocumentEntry, issuesOverviewEntry, moduleFileBySlug,
   defaultDocsEntry, docsEntryByTab, docsSection, docsSections,
 };

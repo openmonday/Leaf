@@ -73,7 +73,7 @@ export async function runServer({ mode, root, route }, {
       startedAt: new Date().toISOString(),
     });
   } catch (err) {
-    if (!quiet) console.error(`leaf page: cannot record running server — ${err.message}`);
+    if (!quiet) console.error(`leaf page: cannot register running server — ${err.message}`);
   }
 
   if (!quiet) {

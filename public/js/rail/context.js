@@ -3,91 +3,36 @@
 import { S } from "../state.js";
 import { actions } from "../actions.js";
 import { cmd, el, glyph } from "../dom.js";
-import { issueIndex, key, num, shortState, tallyText } from "../context/tasks.js";
-import { docsCount, docsNode, folderIcon, folderRow, row } from "./tree.js";
+import { ISSUE_DOCUMENTS, issueCompletionId, issueState } from "../context/issues.js";
+import { issueDocumentEntry } from "../routing/entries.js";
+import { hashForEntry } from "../routing/hash.js";
+import { docsCount, docsNode, row } from "./tree.js";
 
-function progressLine(issue, cls = "") {
-  const { states } = issueIndex(issue);
-  const tasks = issue.tasks || [];
-  return el("div", {
-    class: `progress ${cls}`.trim(), role: "img", "aria-label": tallyText(issue),
-  }, tasks.map((t) => el("i", { "data-kind": states.get(key(t.n))?.kind || "unknown" })));
-}
-
-function taskRow(issue, task) {
-  const st = issueIndex(issue).states.get(key(task.n));
-  const done = S.justDone.has(task.path);
-  const dot = el("i", {
-    class: `dot${done ? " just-done" : ""}`,
-    "data-status": task.status,
-    "data-kind": st.kind,
-  }, [glyph(st.kind, 12)]);
-  const li = row({
-    cls: "row-task",
-    lead: el("span", { class: "row-lead" }, [dot, el("span", { class: "row-n" }, [num(task.n)])]),
-    label: task.title,
-    active: S.doc?.path === task.path,
-    path: task.path,
-    onClick: () => actions.open(task.path),
+function issueGroup(issue, bySlug) {
+  const { kind, label, detail } = issueState(issue, bySlug);
+  const done = S.justDone.has(issueCompletionId(issue.slug));
+  const docs = Object.entries(ISSUE_DOCUMENTS).flatMap(([kind, { label }]) => {
+    const entry = issueDocumentEntry(issue, kind);
+    return entry ? [el("a", {
+      href: hashForEntry(entry),
+      "aria-current": S.doc?.path === entry.path ? "true" : null,
+      "aria-label": `${issue.title} — ${label}`,
+    }, [label])] : [];
   });
-  li.firstChild.title = `${task.title} — ${shortState(st)} · Status: ${task.statusRaw}`;
-  return li;
-}
-
-function issueGroup(issue) {
-  const isOpen = S.doc?.issue?.slug === issue.slug;
-  const total = (issue.tasks || []).length;
-  const head = el("button", {
-    type: "button",
-    class: "issue-row",
-    "aria-expanded": String(isOpen),
-    title: `${issue.title} — ${tallyText(issue)}`,
-    onclick: () => (issue.specPath ? actions.open(issue.specPath) : actions.loadEntry(null)),
-  }, [
-    folderIcon(),
-    el("span", { class: "issue-title" }, [issue.title, el("span", { class: "issue-slash" }, ["/"])]),
-    el("span", { class: "issue-count", title: tallyText(issue) }, [total ? `${issue.progress.done}/${issue.progress.total}` : "—"]),
+  return el("li", { class: "issue" }, [
+    el("div", { class: "issue-row" }, [
+      el("span", { class: `dot${done ? " just-done" : ""}` }, [glyph(kind, 12)]),
+      el("span", { class: "issue-title" }, [issue.title]),
+      el("span", { class: "issue-status", "data-kind": kind, title: issue.statusRaw ? `${detail} · Status: ${issue.statusRaw}` : detail }, [label]),
+    ]),
+    el("div", { class: "issue-docs" }, docs.length ? docs : ["No documents"]),
   ]);
-  const kids = [head];
-  if (total) kids.push(progressLine(issue, "progress-rail"));
-  if (isOpen) {
-    const list = [];
-    if (issue.specPath) {
-      list.push(row({
-        cls: "row-spec",
-        lead: el("span", { class: "row-lead" }, [el("span", { class: "row-n" }, ["spec"])]),
-        label: "Overview",
-        active: S.doc?.kind === "spec",
-        path: issue.specPath,
-        onClick: () => actions.open(issue.specPath),
-      }));
-    }
-    if (issue.researchPath) {
-      list.push(row({
-        cls: "row-research",
-        lead: el("span", { class: "row-lead" }, [el("span", { class: "row-n" }, ["research"])]),
-        label: "Report",
-        active: S.doc?.kind === "research",
-        path: issue.researchPath,
-        onClick: () => actions.open(issue.researchPath),
-      }));
-    }
-    for (const task of issue.tasks || []) {
-      if (task.n != null) list.push(taskRow(issue, task));
-    }
-    kids.push(el("ul", { class: "tree doc-tree issue-docs" }, list));
-  }
-  return el("li", { class: `issue${isOpen ? " is-open" : ""}` }, kids);
 }
 
-// Keep the spec/task view, but put it under an `issues/` tree root so the rail
-// reads like the rest of the filesystem.
-function issueRoot(issues, path = "issues") {
-  if (!(issues || []).length) return null;
-  const count = issues.reduce((n, issue) => n
-    + (issue.specPath ? 1 : 0) + (issue.researchPath ? 1 : 0) + (issue.tasks || []).length, 0);
-  const list = el("ul", { class: "issues doc-tree issue-list" }, issues.map(issueGroup));
-  return el("ul", { class: "tree doc-tree issue-tree" }, [folderRow({ path, name: path }, count, list)]);
+function issuesList(issues = []) {
+  if (!issues.length) return null;
+  const bySlug = new Map(issues.map((issue) => [issue.slug, issue]));
+  return el("ul", { class: "tree issue-list" }, issues.map((issue) => issueGroup(issue, bySlug)));
 }
 
 function findDirNode(nodes, path) {
@@ -120,25 +65,24 @@ function docList() {
     if (!t.glossary?.exists) return null;
     return el("ul", { class: "tree" }, [row({
       label: "Glossary",
-      sub: "GLOSSARY.md",
+      sub: t.glossary.path,
       active: S.doc?.path === t.glossary.path,
       path: t.glossary.path,
       onClick: () => actions.open(t.glossary.path),
     })]);
   }
   if (S.tab === "map") {
-    const fallback = (t.map?.records || []).map((record) => ({
+    const fallback = (t.map?.moduleFiles || []).map((moduleFile) => ({
       type: "file",
-      name: record.path.split("/").pop(),
-      path: record.path,
-      title: record.title,
+      name: moduleFile.path.split("/").pop(),
+      path: moduleFile.path,
+      title: moduleFile.title,
     }));
-    const root = dirRoot("map", fallback);
+    const root = dirRoot(t.map?.path || "map", fallback);
     return root ? el("ul", { class: "tree doc-tree" }, [docsNode(root)]) : null;
   }
-  return issueRoot(t.issues, "issues");
+  return issuesList(t.issues);
 }
-
 
 function emptyListHint() {
   if (S.tab === "overview") {
@@ -148,9 +92,9 @@ function emptyListHint() {
     return el("p", { class: "empty" }, ["No glossary yet. Run ", cmd("/setup-context"), " to create ", cmd("GLOSSARY.md"), "."]);
   }
   if (S.tab === "map") {
-    return el("p", { class: "empty" }, ["No records yet. Run ", cmd("/draw-map"), " to record the committed code."]);
+    return el("p", { class: "empty" }, ["No module files yet. Run ", cmd("/draw-map"), " to describe the committed code."]);
   }
-  return el("p", { class: "empty" }, ["No issues yet. Run ", cmd("/to-spec"), " to write a spec, then ", cmd("/to-tasks"), " to split it into tasks."]);
+  return el("p", { class: "empty" }, ["No issues yet. Run ", cmd("/to-issues"), " to add an issue."]);
 }
 
 export function contextRail() {

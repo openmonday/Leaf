@@ -44,21 +44,21 @@ test("leaf list and leaf kill see a running server", async (t) => {
   });
   t.after(() => server.kill("SIGKILL"));
 
-  const [record] = await waitFor(async () => {
+  const [entry] = await waitFor(async () => {
     const servers = await listServers(env);
     return servers.length ? servers : null;
   });
-  assert.equal(record.mode, "context");
-  assert.equal(record.root, workspace.ws);
+  assert.equal(entry.mode, "context");
+  assert.equal(entry.root, workspace.ws);
 
   const listed = await run(["list", "--json"], env);
   assert.equal(listed.code, 0);
-  assert.deepEqual(JSON.parse(listed.stdout), [record]);
+  assert.deepEqual(JSON.parse(listed.stdout), [entry]);
 
   const exited = once(server, "exit");
-  const killed = await run(["kill", String(record.pid)], env);
+  const killed = await run(["kill", String(entry.pid)], env);
   assert.equal(killed.code, 0);
-  assert.match(killed.stdout, new RegExp(`stopped ${record.pid}`));
+  assert.match(killed.stdout, new RegExp(`stopped ${entry.pid}`));
   await exited;
   assert.deepEqual(await listServers(env), []);
 });
@@ -69,7 +69,7 @@ test("leaf starts, reports, and refreshes a Lessons server", { timeout: 8000 }, 
   let launcher;
   t.after(async () => {
     cancel.abort();
-    if (env) for (const record of await listServers(env)) await stopServer(record, { env });
+    if (env) for (const entry of await listServers(env)) await stopServer(entry, { env });
     launcher?.kill();
   });
   const fixture = await makeLessons(t);
@@ -86,17 +86,17 @@ test("leaf starts, reports, and refreshes a Lessons server", { timeout: 8000 }, 
   launcher.stdout.on("data", (chunk) => { output += chunk; });
   launcher.stderr.on("data", (chunk) => { stderr += chunk; });
 
-  const [record] = await waitFor(async () => {
+  const [entry] = await waitFor(async () => {
     const servers = await listServers(env);
     return servers.length ? servers : null;
   });
-  assert.equal(record.mode, "lessons");
-  assert.equal(await realpath(record.root), await realpath(fixture.lessonsRoot));
-  assert.equal(new URL(record.url).hash, "");
+  assert.equal(entry.mode, "lessons");
+  assert.equal(await realpath(entry.root), await realpath(fixture.lessonsRoot));
+  assert.equal(new URL(entry.url).hash, "");
   await waitFor(() => output.includes("1 topic · 1 lesson"));
   assert.match(output, /○ python\/intro\/intro\.md/);
 
-  const base = new URL(record.url).origin;
+  const base = new URL(entry.url).origin;
   const events = await fetch(`${base}/api/events`, { signal: cancel.signal });
   const reader = events.body.getReader();
   const decoder = new TextDecoder();

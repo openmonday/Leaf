@@ -1,7 +1,7 @@
 /* Shared dependency graph rendering, interaction, and panel contents. */
 
 import { S } from "../state.js";
-import { taskGraph } from "../context/graph.js";
+import { issueGraph } from "../context/graph.js";
 import { el, glyph, svgEl } from "../dom.js";
 import { actions } from "../actions.js";
 import { articlePanel, graphBody, graphPanel, work } from "../refs.js";
@@ -11,9 +11,9 @@ import { roadmapForEntry, roadmapNodes } from "../lessons/graph.js";
 
 function graphButton(it, data, reveal, L = null) {
   const { id, node: { title }, layer, y, h } = it;
-  const { kind, status, path, number, completionId, label, listLabel, spoken, objective } = data;
+  const { kind, status, path, completionId, label, listLabel, spoken, objective } = data;
   const done = S.justDone.has(completionId);
-  const numberLabel = number ? el("span", { class: "node-n" }, [number]) : null;
+  const unavailable = !path && !reveal;
   const icon = el("span", { class: `node-glyph${done ? " node-check" : ""}` }, [glyph(kind, 14)]);
   const objectiveLabel = objective ? el("span", { class: "node-objective" }, [objective]) : null;
   const desktop = Boolean(L);
@@ -26,17 +26,18 @@ function graphButton(it, data, reveal, L = null) {
     "data-path": path,
     "data-layer": desktop ? String(layer) : null,
     style: desktop ? `left:${L.colX[layer]}px;top:${y - h / 2}px;width:${L.colW[layer]}px;height:${h}px` : null,
-    title: desktop ? (objective ? `${title} — ${objective}` : title) : null,
-    "aria-label": desktop || objective ? spoken : null,
-    onclick: path ? () => actions.open(path) : () => reveal(id),
+    title: desktop ? (objective ? `${title} — ${objective}` : unavailable ? `${title} — no spec available` : title) : null,
+    "aria-label": desktop || objective || unavailable ? spoken : null,
+    "aria-disabled": unavailable ? "true" : null,
+    onclick: path ? () => actions.open(path) : reveal ? () => reveal(id) : null,
   }, desktop ? [
-    el("span", { class: "node-top" }, [icon, numberLabel, el("span", { class: "node-state" }, [label])]),
+    el("span", { class: "node-top" }, [icon, el("span", { class: "node-state" }, [label])]),
     el("span", { class: "node-title" }, [title]),
     objectiveLabel,
   ] : [
     icon,
     el("span", { class: "list-body" }, [
-      el("span", { class: "list-title" }, [numberLabel, number ? " " : null, title]),
+      el("span", { class: "list-title" }, [title]),
       el("span", { class: "list-sub" }, [listLabel ?? label]),
       objectiveLabel,
     ]),
@@ -78,14 +79,19 @@ function graphSvg(L) {
 
 function lightEdges(canvas, k) {
   canvas.classList.toggle("is-tracing", Boolean(k));
+  const near = new Set(k ? [k] : []);
   canvas.querySelectorAll(".edge").forEach((p) => {
-    const lit = Boolean(k) && (p.dataset.from === k || p.dataset.to === k);
+    const { from, to, state } = p.dataset;
+    const lit = Boolean(k) && (from === k || to === k);
+    if (lit) {
+      near.add(from);
+      near.add(to);
+    }
     p.classList.toggle("is-lit", lit);
-    p.setAttribute("marker-end", `url(#${lit ? "arrow-lit" : p.dataset.state === "done" ? "arrow-done" : "arrow-open"})`);
+    p.setAttribute("marker-end", `url(#${lit ? "arrow-lit" : state === "done" ? "arrow-done" : "arrow-open"})`);
   });
   canvas.querySelectorAll(".node").forEach((n) => {
-    const near = k && (n.dataset.key === k || canvas.querySelector(`.edge.is-lit[data-from="${n.dataset.key}"], .edge.is-lit[data-to="${n.dataset.key}"]`));
-    n.classList.toggle("is-near", Boolean(near));
+    n.classList.toggle("is-near", near.has(n.dataset.key));
   });
 }
 
@@ -104,7 +110,7 @@ function graphKeys(ev, L) {
     next = col[col.indexOf(it) + (ev.key === "ArrowDown" ? 1 : -1)];
   } else return;
   ev.preventDefault();
-  if (next) node.parentElement.querySelector(`.node[data-key="${next.id}"]`)?.focus();
+  if (next) node.parentElement.querySelector(`.node[data-key="${CSS.escape(next.id)}"]`)?.focus();
 }
 
 // Phone: the same graph as an ordered list, indented by column.
@@ -121,11 +127,11 @@ function graphBlock({ nodes, presentation, empty, cycle, topic }) {
   }
 
   const details = topic && el("div", { class: "roadmap-objective", role: "status" });
-  const reveal = (id) => {
+  const reveal = topic && ((id) => {
     const lesson = presentation.get(id);
     details.replaceChildren(el("strong", {}, [lesson.title]), el("p", {}, [lesson.objective]));
     details.scrollIntoView({ block: "nearest" });
-  };
+  });
 
   const cs = getComputedStyle(graphBody);
   const availW = Math.max(360, graphBody.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
@@ -153,7 +159,7 @@ function graphBlock({ nodes, presentation, empty, cycle, topic }) {
 
   const block = el("div", {
     class: topic ? "graph roadmap-graph" : "graph",
-    "aria-label": topic ? `${topic.title} lesson roadmap` : "Task dependency graph",
+    "aria-label": topic ? `${topic.title} lesson roadmap` : "Issue blocker graph",
   }, [
     details,
     scroll,
@@ -171,20 +177,10 @@ function graphBlock({ nodes, presentation, empty, cycle, topic }) {
   return block;
 }
 
-/* ---------- graph panel ----------
- * The graph sits above the document, split like an IDE editor and terminal.
- * Opening a task swaps the document only; the graph keeps its layout and
- * scroll, and simply marks the node you are reading. */
-
-function graphSignature(issue) {
-  return JSON.stringify([
-    issue.slug,
-    (issue.tasks || []).map((t) => [t.n, t.title, t.status, t.blockedBy.join(","), S.justDone.has(t.path)]),
-  ]);
-}
+/* ---------- graph panel ---------- */
 
 function updateGraphActive() {
-  const path = ["task", "lesson"].includes(S.doc?.kind) ? S.doc.path : null;
+  const path = S.doc?.kind === "lesson" ? S.doc.path : null;
   graphBody.querySelectorAll(".node, .list-node").forEach((n) => {
     const on = Boolean(path) && n.dataset.path === path;
     n.classList.toggle("is-active", on);
@@ -194,9 +190,9 @@ function updateGraphActive() {
 }
 
 function renderGraph(force = false) {
-  const issue = S.doc && ["spec", "task", "research"].includes(S.doc.kind) ? S.doc.issue : null;
+  const issuesOverview = S.doc?.kind === "issues-overview";
   const topic = roadmapForEntry(S.doc);
-  if (!issue && !topic) {
+  if (!issuesOverview && !S.doc?.issue && !topic) {
     work.dataset.panel = "off";
     work.dataset.view = "article";
     graphPanel.hidden = true;
@@ -205,9 +201,8 @@ function renderGraph(force = false) {
     applyPanelChrome();
     return;
   }
-  const wasOn = work.dataset.panel === "on";
-  if (topic && S.doc.kind === "lesson-topic") work.dataset.view = "graph";
-  const graphView = work.dataset.view === "graph";
+  const graphView = issuesOverview || Boolean(topic && (S.doc.kind === "lesson-topic" || work.dataset.view === "graph"));
+  work.dataset.view = graphView ? "graph" : "article";
   work.dataset.panel = "on";
   graphPanel.hidden = !graphView;
   articlePanel.hidden = graphView;
@@ -217,12 +212,13 @@ function renderGraph(force = false) {
     return;
   }
 
-  const roadmap = topic && roadmapNodes(topic);
-  const sig = roadmap ? JSON.stringify([
-    "roadmap", topic.slug, topic.title, roadmap.nodes, [...roadmap.presentation.values()],
-    [...roadmap.presentation.values()].map(({ completionId }) => S.justDone.has(completionId)),
-  ]) : graphSignature(issue);
-  if (!force && wasOn && sig === S.graphSig) {
+  const graph = topic ? roadmapNodes(topic) : issueGraph(S.tree.issues || []);
+  const presentation = [...graph.presentation.values()];
+  const sig = JSON.stringify([
+    topic ? ["roadmap", topic.slug, topic.title] : "issues", graph.nodes, presentation,
+    presentation.map(({ completionId }) => S.justDone.has(completionId)),
+  ]);
+  if (!force && sig === S.graphSig) {
     updateGraphActive();
     return;
   }
@@ -230,7 +226,7 @@ function renderGraph(force = false) {
   const before = graphBody.querySelector(".graph-scroll");
   const left = before ? before.scrollLeft : 0;
   const top = graphBody.scrollTop;
-  graphBody.replaceChildren(graphBlock(roadmap || taskGraph(issue)));
+  graphBody.replaceChildren(graphBlock(graph));
   requestAnimationFrame(() => {
     const after = graphBody.querySelector(".graph-scroll");
     if (after) after.scrollLeft = left;
@@ -239,4 +235,4 @@ function renderGraph(force = false) {
   updateGraphActive();
 }
 
-export { renderGraph, updateGraphActive };
+export { renderGraph };

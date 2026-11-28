@@ -1,7 +1,7 @@
 /* Live status, toasts, SSE-driven refreshes, and scroll-preserving reloads. */
 
-import { S, lessonsMode } from "./state.js";
-import { entryForPath } from "./routing/entries.js";
+import { S, docsMode, lessonsMode } from "./state.js";
+import { entryForPath, overviewEntryForPath } from "./routing/entries.js";
 import { treeSignature } from "./tree-signature.js";
 import { defaultEntry, hashForEntry, readHash } from "./routing/hash.js";
 import { el } from "./dom.js";
@@ -62,21 +62,25 @@ function scheduleRefresh() {
       return;
     }
 
+    if (S.doc?.kind === "issues-overview") {
+      if (changed) await actions.render();
+      return;
+    }
+
     if (!S.doc) {
       const entry = readHash()?.entry || defaultEntry();
       if (entry) await actions.loadEntry(entry, { silent: true });
       else await actions.render();
       return;
     }
-    const entry = entryForPath(S.doc.path);
-    if (!entry) {
-      // The open file disappeared: show the section default and replace the
-      // stale hash so a reload does not land on a missing document.
-      await actions.loadEntry(defaultEntry(), { silent: false });
+    const entry = S.doc.issue ? readHash(hashForEntry(S.doc)).entry
+      : !docsMode() && S.doc.tab === "overview" ? overviewEntryForPath(S.doc.path) : entryForPath(S.doc.path);
+    if (!entry || entry.kind === "issues-overview") {
+      // Replace a deleted document's hash with the section landing.
+      await actions.loadEntry(entry || defaultEntry());
       return;
     }
     await actions.loadEntry(entry, { silent: true, keepScroll: true, force: changed || S.justDone.size > 0 });
-    if (changed) actions.renderRail();
   }, 120);
 }
 

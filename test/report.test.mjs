@@ -28,7 +28,7 @@ const contextTree = {
       { type: "dir", children: [
         { type: "file", path: "issues/demo/spec.md" },
         { type: "file", path: "issues/demo/research.md" },
-        { type: "dir", children: [{ type: "file", path: "issues/demo/tasks/cache.md" }] },
+        { type: "file", path: "issues/demo/modules.md" },
       ] },
     ],
   },
@@ -48,9 +48,9 @@ test("special views list their Markdown without an explicit startup document", (
   assert.deepEqual(files, [
     { path: "AGENTS.md", opened: false },
     { path: "GLOSSARY.md", opened: false },
+    { path: "issues/demo/modules.md", opened: false },
     { path: "issues/demo/research.md", opened: false },
     { path: "issues/demo/spec.md", opened: false },
-    { path: "issues/demo/tasks/cache.md", opened: false },
     { path: "map/one.md", opened: false },
   ]);
   assert.deepEqual(detectedFiles({ mode: "lessons", files: [{ path: "python/intro/intro.md" }] }), [

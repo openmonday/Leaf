@@ -1,4 +1,4 @@
-/* The work area's two views: task graph and article.
+/* The work area's two views: dependency graph and article.
  *
  * Only one is visible at a time. The graph is opened from the rail; choosing
  * any document switches back to the article. The rail keeps its resize handle,
@@ -8,7 +8,7 @@ import { S } from "./state.js";
 import { el, svgEl } from "./dom.js";
 import { clamp } from "./graph/layout.js";
 import { actions } from "./actions.js";
-import { writeHash, writeTabHash } from "./routing/hash.js";
+import { writeHash } from "./routing/hash.js";
 import {
   exitFullscreenExcept, fullscreenButton, initFullscreen, setFullscreenLabel,
 } from "./fullscreen.js";
@@ -30,14 +30,14 @@ function applyPanelChrome() {
   const available = work.dataset.panel === "on";
   const onGraph = available && graphView();
   const roadmap = roadmapForEntry(S.doc);
-  const label = roadmap ? "lesson roadmap" : "task graph";
-  graphPanel.setAttribute("aria-label", roadmap ? "Lesson roadmap" : "Task graph");
+  const label = roadmap ? "lesson roadmap" : "issue blocker graph";
+  graphPanel.setAttribute("aria-label", roadmap ? "Lesson roadmap" : "Issue blocker graph");
   if (roadmapHeading) {
     roadmapHeading.hidden = !roadmap;
     roadmapTitle.textContent = roadmap?.title || "";
   }
   if (graphToggle) {
-    graphToggle.hidden = !available || (roadmap && S.doc.kind === "lesson-topic");
+    graphToggle.hidden = !available || ["issues-overview", "lesson-topic"].includes(S.doc?.kind);
     graphToggle.setAttribute("aria-pressed", String(onGraph));
     graphToggle.setAttribute("aria-expanded", String(onGraph));
     const text = onGraph ? "Show article" : `Show ${label}`;
@@ -88,13 +88,16 @@ function showGraph() {
 }
 
 function toggleGraphView() {
+  if (S.doc?.issue) {
+    location.hash = "#/issues";
+    return;
+  }
   if (graphView()) {
     showArticle();
     if (S.doc) writeHash(S.doc);
     return;
   }
   showGraph();
-  if (S.tab === "issues") writeTabHash("issues");
 }
 
 function initTools() {
@@ -108,7 +111,7 @@ function initTools() {
   graphToggle.addEventListener("click", toggleGraphView);
 
   railTools.append(graphToggle, fullscreenButton("rail", "navigation"));
-  graphFs = fullscreenButton("graph", "task graph");
+  graphFs = fullscreenButton("graph", "issue blocker graph");
   graphTools.append(graphFs);
   roadmapTitle = el("h1");
   roadmapHeading = el("header", { class: "roadmap-heading", hidden: true }, [
@@ -203,5 +206,5 @@ function initPanel() {
 }
 
 export {
-  applyPanelChrome, initPanel, initRailSplit, showArticle, showGraph,
+  applyPanelChrome, initPanel, initRailSplit, showArticle,
 };

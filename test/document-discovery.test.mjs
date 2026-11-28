@@ -42,7 +42,7 @@ test("library and Context discovery share traversal but keep their own filters a
 
   const context = await scanWorkspace(ws, contextConfig);
   assert.equal(context.files.truncated, true);
-  assert.equal(context.files.count, 5);
+  assert.equal(context.files.count, 6);
   assert.deepEqual(filePaths(context.files.children.find(({ name }) => name === "guides").children), ["guides/note.md"]);
   assert.equal(context.files.children.some(({ name }) => name === "reference"), false);
   assert.deepEqual(context.diagnostics, []);

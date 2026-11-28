@@ -3,5 +3,6 @@ export const contextConfig = Object.freeze({
   glossaryPath: "GLOSSARY.md",
   mapDirectory: "map",
   issuesDirectory: "issues",
+  issueFiles: Object.freeze({ spec: "spec.md", modules: "modules.md", research: "research.md" }),
   referenceDirectory: "reference",
 });

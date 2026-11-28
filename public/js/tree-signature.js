@@ -9,17 +9,6 @@ function docsPaths(nodes) {
   return out;
 }
 
-function taskSignature(issue) {
-  return [
-    issue.slug,
-    issue.specPath,
-    issue.researchPath,
-    issue.progress?.done,
-    issue.progress?.total,
-    (issue.tasks || []).map((t) => [t.path, t.status, t.statusRaw, t.title, t.blockedBy.join(",")]),
-  ];
-}
-
 function treeSignature(tree) {
   if (!tree) return "";
   if (tree.mode === "lessons") {
@@ -30,9 +19,10 @@ function treeSignature(tree) {
   }
   return JSON.stringify({
     glossary: [tree.glossary?.path, tree.glossary?.exists],
-    records: (tree.map?.records || []).map((r) => [r.path, r.title, r.type, r.since]),
-    issues: (tree.issues || []).map(taskSignature),
+    map: [tree.map?.path, (tree.map?.moduleFiles || []).map(({ path, title, type, since }) => [path, title, type, since])],
+    issues: tree.issues || [],
     files: docsPaths(tree.files ? [tree.files] : []),
+    diagnostics: tree.diagnostics || [],
   });
 }
 

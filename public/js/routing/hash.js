@@ -1,9 +1,9 @@
 /* Shareable hash routes: read the URL, write the current entry. */
 
 import { S, docsMode, lessonsMode } from "../state.js";
-import { key } from "../context/tasks.js";
 import {
-  defaultDocsEntry, docsEntryByTab, docsSection, entryForPath, firstOverviewEntry, issueBySlug, recordBySlug,
+  defaultDocsEntry, docsEntryByTab, docsSection, entryForPath, firstOverviewEntry, overviewEntryForPath,
+  issueBySlug, issueDocumentEntry, issuesOverviewEntry, moduleFileBySlug,
 } from "./entries.js";
 import { decodeDocPath, decodePathPart, encodeDocPath } from "./doc-path.js";
 import {
@@ -11,7 +11,7 @@ import {
   lessonsOverviewEntry, readLessonsHash,
 } from "../lessons/routes.js";
 
-/** The hash a document outside the page's record types opens at. */
+/** Return the hash for a document path. */
 function hashForPath(path) {
   const t = S.tree;
   if (!t) return null;
@@ -26,10 +26,12 @@ function hashForEntry(entry) {
   if (lessonsMode()) return lessonsHashForEntry(entry);
   if (S.tree?.mode === "docs") return `#/docs/${encodeDocPath(entry.path)}`;
   if (entry.kind === "glossary") return "#/glossary";
-  if (entry.kind === "record") return `#/map/${encodeDocPath(entry.record.slug)}`;
-  if (entry.kind === "spec") return `#/issues/${encodeDocPath(entry.issue.slug)}`;
-  if (entry.kind === "research") return `#/issues/${encodeDocPath(entry.issue.slug)}/research`;
-  if (entry.kind === "task") return `#/issues/${encodeDocPath(entry.issue.slug)}/${entry.task.n}`;
+  if (entry.kind === "module-file") return `#/map/${encodeDocPath(entry.moduleFile.slug)}`;
+  if (entry.kind === "issues-overview") return "#/issues";
+  if (entry.issue) {
+    const issueHash = `#/issues/${encodeURIComponent(entry.issue.slug)}`;
+    return entry.kind === "spec" ? issueHash : `${issueHash}/${entry.kind}`;
+  }
   if (entry.tab === "overview" || entry.kind === "doc") return `#/overview/${encodeDocPath(entry.path)}`;
   return `#/${entry.tab}`;
 }
@@ -65,29 +67,20 @@ function readHash(hash = location.hash) {
   const tab = parts[0];
   if (tab === "overview") {
     const encoded = raw.slice("overview".length).replace(/^\//, "");
-    const entry = encoded ? entryForPath(decodeDocPath(encoded)) : firstOverviewEntry();
-    return { tab, entry: entry ? { ...entry, tab: "overview" } : firstOverviewEntry() };
+    return { tab, entry: (encoded && overviewEntryForPath(decodeDocPath(encoded))) || firstOverviewEntry() };
   }
-  if (tab === "glossary") return { tab, entry: S.tree?.glossary?.exists ? entryForPath("GLOSSARY.md") : null };
+  if (tab === "glossary") return { tab, entry: entryForTab(tab) };
   if (tab === "map") {
-    // The slug is the record path below map/, so module folders survive.
-    const record = parts[1] ? recordBySlug(parts.slice(1).map(decodePathPart).join("/")) : null;
-    if (record) return { tab, entry: entryForPath(record.path) };
-    const first = (S.tree?.map?.records || [])[0];
+    // The slug is the module file path below map/, so module folders survive.
+    const moduleFile = parts[1] ? moduleFileBySlug(parts.slice(1).map(decodePathPart).join("/")) : null;
+    if (moduleFile) return { tab, entry: entryForPath(moduleFile.path) };
+    const first = (S.tree?.map?.moduleFiles || [])[0];
     return { tab, entry: first ? entryForPath(first.path) : null };
   }
   if (tab === "issues") {
-    // The Issues tab opens on the task graph, so the section route carries no
-    // document; the caller loads the first spec behind the graph.
-    if (!parts[1]) return { tab, entry: null };
-    const issue = issueBySlug(decodePathPart(parts[1]));
-    if (!issue) return { tab, entry: null };
-    if (parts[2] === "research") return { tab, entry: issue.researchPath ? entryForPath(issue.researchPath) : null };
-    if (parts[2] && /^\d+$/.test(parts[2])) {
-      const task = (issue.tasks || []).find((item) => key(item.n) === key(parts[2]));
-      return { tab, entry: task ? entryForPath(task.path) : null };
-    }
-    return { tab, entry: issue.specPath ? entryForPath(issue.specPath) : null };
+    const [, slug, section] = /^issues\/([^/]+)(?:\/(modules|research))?$/.exec(raw) || [];
+    const entry = slug ? issueDocumentEntry(issueBySlug(decodePathPart(slug)), section || "spec") : null;
+    return { tab, entry: entry || issuesOverviewEntry() };
   }
   return null;
 }
@@ -121,13 +114,15 @@ function entryForTab(tab) {
   if (lessonsMode()) return lessonsEntryForTab(S.tree, tab);
   if (S.tree?.mode === "docs") return docsEntryByTab(tab);
   if (tab === "overview") return firstOverviewEntry();
-  if (tab === "glossary") return S.tree?.glossary?.exists ? entryForPath("GLOSSARY.md") : null;
+  if (tab === "glossary") {
+    const glossary = S.tree?.glossary;
+    return glossary?.exists ? entryForPath(glossary.path) : null;
+  }
   if (tab === "map") {
-    const first = (S.tree?.map?.records || [])[0];
+    const first = (S.tree?.map?.moduleFiles || [])[0];
     return first ? entryForPath(first.path) : null;
   }
-  const issue = (S.tree?.issues || []).find((item) => item.specPath) || (S.tree?.issues || [])[0];
-  return issue?.specPath ? entryForPath(issue.specPath) : null;
+  return tab === "issues" ? issuesOverviewEntry() : null;
 }
 
 export { readHash, writeHash, writeTabHash, defaultEntry, entryForTab, hashForPath, hashForEntry };

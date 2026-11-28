@@ -1,4 +1,4 @@
-/* ---------- task graph ---------- */
+/* ---------- dependency graph ---------- */
 
 .graph { margin: 0; padding: 0; }
 
@@ -100,6 +100,9 @@
 .node[data-kind="skipped"]:hover,
 .node[data-kind="dropped"]:hover { background: var(--node-dropped-bg-hover); border-color: var(--ink-soft); }
 
+.node[aria-disabled="true"],
+.list-node[aria-disabled="true"] { cursor: default; }
+
 .node.is-active,
 .node.is-active:hover { border-color: var(--ink); }
 
@@ -112,8 +115,6 @@
 }
 
 .node-glyph { position: relative; display: inline-flex; flex: none; width: 14px; height: 14px; }
-
-.node-n { flex: none; white-space: nowrap; font: 400 11px/1 var(--mono); color: var(--faint); }
 
 .node-state {
   margin-left: auto;

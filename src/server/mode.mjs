@@ -20,7 +20,7 @@ export function selectServerMode(mode, root) {
         asset: (rel) => readAsset(root, rel, { deny: [contextConfig.referenceDirectory] }),
         nav: true,
         report,
-        counts: (r) => `${count(r.issues, "issue")} · ${count(r.tasks, "task")} (${r.done} done) · ${count(r.records, "map record")}`,
+        counts: (r) => `${count(r.issues, "issue")} (${r.done} done) · ${count(r.moduleFiles, "module file")}`,
       };
     case "docs":
       return {

@@ -5,10 +5,9 @@ const natural = (a, b) => collator.compare(a, b);
 
 export function report(tree) {
   const issues = tree.issues.length;
-  const tasks = tree.issues.reduce((n, issue) => n + issue.tasks.length, 0);
-  const done = tree.issues.reduce((n, issue) => n + issue.progress.done, 0);
+  const done = tree.issues.filter((issue) => issue.status === "done").length;
   const errors = tree.diagnostics.filter((d) => d.severity === "error").length;
-  return { issues, tasks, done, records: tree.map.records.length, errors, diagnostics: tree.diagnostics.length };
+  return { issues, done, moduleFiles: tree.map.moduleFiles.length, errors, diagnostics: tree.diagnostics.length };
 }
 
 /** The one-line startup and --check summary for docs mode. */

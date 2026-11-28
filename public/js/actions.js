@@ -7,9 +7,7 @@ export const actions = {
   open() {},
   loadEntry() {},
   render() {},
-  renderRail() {},
   renderGraph() {},
   refreshTree() {},
-  scheduleRefresh() {},
   showArticle() {},
 };

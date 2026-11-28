@@ -1,4 +1,4 @@
-/* ---------- task header ---------- */
+/* ---------- article navigation and status ---------- */
 
 .crumbs {
   display: flex;
@@ -70,11 +70,8 @@
 }
 
 .status-say {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 6px;
   margin: var(--s2) 0 0;
+  overflow-wrap: anywhere;
   font: 400 15px/1.55 var(--sans-text);
   color: var(--ink-soft);
 }
@@ -103,7 +100,3 @@
   gap: var(--s1) var(--s2);
   font: 400 14px/1.5 var(--sans-text);
 }
-
-
-/* A roadmap objective is prose, not a row of task chips. */
-.status-say.lesson-objective { display: block; overflow-wrap: anywhere; }

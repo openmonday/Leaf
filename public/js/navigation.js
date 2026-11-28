@@ -1,11 +1,11 @@
 /* Open a document, render it, and preserve scroll when appropriate. */
 
 import { S, lessonsMode } from "./state.js";
-import { entryForPath } from "./routing/entries.js";
+import { entryForPath, overviewEntryForPath } from "./routing/entries.js";
 import { api } from "./api.js";
 import { hashForEntry, writeHash } from "./routing/hash.js";
 import { actions } from "./actions.js";
-import { noteNavigation } from "./fullscreen.js";
+import { exitFullscreenExcept, noteNavigation } from "./fullscreen.js";
 import { articlePanel, graphPanel, scroller } from "./refs.js";
 import { isLessonsPage } from "./lessons/routes.js";
 
@@ -46,12 +46,13 @@ async function loadEntry(entry, opts = {}) {
     noteNavigation();
     actions.showArticle();
     await actions.render();
+    if (seq === loadSeq && !opts.silent) writeHash(null);
     return;
   }
   const top = scroller.scrollTop;
-  const pageTop = opts.keepScroll && lessonsMode() && narrow() ? window.scrollY : null;
-  if (isLessonsPage(entry)) {
-    // Overview and roadmaps are tree views, not placeholder Markdown files.
+  const pageTop = opts.keepScroll && (lessonsMode() || entry.issue || entry.kind === "issues-overview") && narrow() ? window.scrollY : null;
+  if (isLessonsPage(entry) || entry.kind === "issues-overview") {
+    // Landing pages are tree views, not placeholder Markdown files.
     S.doc = entry;
   } else {
     let payload;
@@ -63,14 +64,7 @@ async function loadEntry(entry, opts = {}) {
     if (seq !== loadSeq) return;
     if (S.doc && S.doc.path === entry.path && S.doc.mtime === payload.mtime && opts.keepScroll && !opts.force) {
       // Same document, same bytes: keep the DOM and only refresh tree-derived refs.
-      S.doc = {
-        ...S.doc,
-        ...entry,
-        issue: entry.issue || S.doc.issue,
-        task: entry.task || S.doc.task,
-        record: entry.record || S.doc.record,
-        title: entry.title,
-      };
+      S.doc = { ...entry, md: S.doc.md, mtime: payload.mtime };
       return;
     }
     S.doc = { ...entry, md: payload.md, mtime: payload.mtime };
@@ -79,24 +73,24 @@ async function loadEntry(entry, opts = {}) {
   // Live refreshes keep the current view; navigation returns to the article.
   if (!opts.keepScroll) {
     noteNavigation();
-    actions.showArticle();
+    if (entry.kind === "issues-overview") exitFullscreenExcept("graph");
+    else actions.showArticle();
   }
   await actions.render();
   if (seq === loadSeq) settleView(entry, opts, top, pageTop);
 }
 
 const open = (path, opts = {}) => {
-  const entry = entryForPath(path);
+  const entry = opts.tab === "overview" ? overviewEntryForPath(path) : entryForPath(path);
   if (!entry) return loadEntry(null, opts);
-  const next = opts.tab ? { ...entry, tab: opts.tab } : entry;
-  if (lessonsMode() && !opts.silent) {
-    const hash = hashForEntry(next);
+  if ((lessonsMode() || entry.issue) && !opts.silent) {
+    const hash = hashForEntry(entry);
     if (location.hash !== hash) {
       location.hash = hash;
       return;
     }
   }
-  return loadEntry(next, opts);
+  return loadEntry(entry, opts);
 };
 
 export { loadEntry, open };

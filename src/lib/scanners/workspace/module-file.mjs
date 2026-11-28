@@ -1,10 +1,6 @@
-/* Read a map record into plain data.
- *
- * Records live anywhere under `.context/map/` and start with the deliberately
- * limited front matter described in the draw-map skill: `type`, `files`, and
- * `since`. The body keeps the rules the code must hold. The page renders the
- * record as a document and shows the front matter as record facts; the strict
- * checks stay in the skill's Python scripts. */
+/* Parse a module file from `.context/map/`. The draw-map skill defines the
+ * front matter (`type`, `files`, and `since`) and checks it in its Python scripts.
+ * Leaf shows the metadata alongside the Markdown body. */
 import { firstH1, headings, proseOnly } from "../../documents/markdown.mjs";
 
 const TYPES = new Set(["feat", "fix", "refactor"]);
@@ -64,7 +60,7 @@ function bullets(lines) {
     .map((line) => line.replace(/^\s*[-*]\s+/, "").trim());
 }
 
-export function parseRecord(md) {
+export function parseModuleFile(md) {
   const fm = splitFrontMatter(md);
   const body = fm ? fm.body : md;
   const prose = proseOnly(body);

@@ -56,7 +56,7 @@ Only the target's final name and whether it's a folder or file determine the mod
 
 Leaf doesn't inspect the folder for markers, look for special child folders, or
 inherit a mode from a parent folder. The selected workspace or Lessons root is
-the folder you opened, not the project root. To see issues, map records, or
+the folder you opened, not the project root. To see issues, module files, or
 lesson roadmaps, open the special folder itself and use the browser navigation.
 In Context mode, `reference/` is excluded from workspace content.
 
@@ -81,22 +81,22 @@ See [Read-only API](#read-only-api) for the data contract.
 
 ## Running servers
 
-Each listening server writes a record under
+Each listening server writes a registry entry under
 `$XDG_STATE_HOME/leaf/servers/<pid>.json` (default
 `~/.local/state/leaf/servers`), and removes it on exit. `LEAF_STATE_DIR`
-overrides the directory. Records are advisory; the HTTP server never depends on
-them.
+overrides the directory. These entries are advisory; the HTTP server never
+depends on them.
 
 ```bash
 leaf list                               # PID, PORT, MODE, URL, TARGET
-leaf list --json                        # the full records
+leaf list --json                        # the full server entries
 leaf kill 48213                         # stop by PID with SIGTERM
 leaf kill 48213 48214                   # stop several servers
 leaf kill --all                         # stop every visible server
 leaf kill --force 48213                 # SIGKILL instead of SIGTERM
 ```
 
-`list` prunes records whose PID is no longer alive. `kill` accepts only PIDs
+`list` prunes entries whose PID is no longer alive. `kill` accepts only PIDs
 shown by `list`; validate every PID before sending any signal, and refuse to
 mix `--all` with PIDs.
 
@@ -132,12 +132,12 @@ The URL fragment identifies the open view or document, so it can be bookmarked.
 | `#/overview` | the first Markdown file in `.context/` |
 | `#/overview/<path>` | any Markdown file under `.context/` |
 | `#/glossary` | `.context/GLOSSARY.md` |
-| `#/map` | the first map record |
-| `#/map/<record>` | `.context/map/<record>.md`; folders become path segments, e.g. `#/map/server/http` |
-| `#/issues` | the task graph of the first issue |
-| `#/issues/<issue>` | issue spec |
-| `#/issues/<issue>/research` | the issue's research report |
-| `#/issues/<issue>/<n>` | task `<n>` of that issue |
+| `#/map` | the first module file |
+| `#/map/<module-path>` | `.context/map/<module-path>.md`; folders become path segments, e.g. `#/map/server/http` |
+| `#/issues` | the workspace-wide issue blocker graph |
+| `#/issues/<slug>` | `.context/issues/<slug>/spec.md` |
+| `#/issues/<slug>/modules` | `.context/issues/<slug>/modules.md`, the issue's module map |
+| `#/issues/<slug>/research` | `.context/issues/<slug>/research.md`, if present |
 | `#/docs/<path>` | a document in a Markdown library or loose Markdown in Lessons |
 | `#/lessons` | Lessons Overview |
 | `#/lessons/<topic>` | roadmap, first lesson if no usable roadmap, or topic empty state |
@@ -156,26 +156,47 @@ curl -s 'localhost:7777/api/asset?path=issues/demo/flow.svg'
 curl -s 'localhost:7777/api/events'          # SSE
 ```
 
-In workspace mode, `/api/tree` carries the glossary, the map records, the
-issues with their tasks, the Overview `files` tree, and diagnostics. The `files`
-tree contains only Markdown: `reference/` is excluded, and directories have
-`name`, `path`, `title`, `count`, and `children`; files have `name`, `path`,
-`title`, and `mtime`. A file's `title` is the filename, not the document H1.
+In workspace mode, `/api/tree` carries the glossary, module files under
+`map.moduleFiles`, issues, the Overview `files` tree, and diagnostics. The
+`files` tree contains only Markdown: `reference/` is excluded, and directories have `name`, `path`,
+`title`, `count`, and `children`; files have `name`, `path`, `title`, and
+`mtime`. A file's `title` is the filename, not the document H1. Legacy task
+files are plain Markdown in Overview, not part of `issues`.
+
+An excerpt of the workspace response:
 
 ```json
 {
   "mode": "context",
   "glossary": { "exists": true, "path": "GLOSSARY.md", "headings": ["..."] },
-  "map": { "path": "map", "records": [
+  "map": { "path": "map", "moduleFiles": [
     { "slug": "server/http", "path": "map/server/http.md", "type": "feat", "files": ["src/http.mjs"], "since": "0123456" }
   ] },
   "issues": [
-    { "slug": "demo", "title": "Demo", "specPath": "issues/demo/spec.md", "researchPath": null,
-      "progress": { "done": 1, "total": 2, "dropped": 0 },
-      "tasks": [{ "n": 2, "title": "Cache the tree", "status": "pending", "blockedBy": ["01"] }] }
+    {
+      "slug": "demo",
+      "path": "issues/demo",
+      "title": "Demo",
+      "specPath": "issues/demo/spec.md",
+      "specHeadings": ["Demo", "Problem Statement", "Solution", "Scenarios", "Implementation Decisions", "Constraints", "Out of Scope", "Verification"],
+      "modulesPath": "issues/demo/modules.md",
+      "researchPath": null,
+      "status": "pending",
+      "statusRaw": "pending",
+      "blockedBy": [],
+      "blockersValid": true
+    }
   ]
 }
 ```
+
+Issue paths are relative to `.context/`. `slug` is the issue folder name, and
+`specHeadings` lists the spec's headings. `specPath`, `modulesPath`, and
+`researchPath` are `null` when their documents are missing. `status` is one of
+`pending`, `in-progress`, `done`, `dropped`, or `unknown`; `statusRaw` exposes
+the status text before validation, or `null` if missing. `blockedBy` lists
+blocker issue slugs. `blockersValid` distinguishes `Blocked by: None` from a
+missing or malformed blocker line; both have an empty `blockedBy` list.
 
 `/api/doc` and `/api/raw` read one Markdown document. `/api/asset` serves
 allowlisted local assets (images, PDFs, media) beside a document, confined to
@@ -187,12 +208,12 @@ raw roadmap JSON through `/api/asset`, not through the Markdown routes.
 ## Live updates
 
 `/api/events` fires when the watcher sees a file change. The page rescans,
-updates the open document and rail, and redraws the task graph when it is open.
-A task that just reached `done` is animated: the rail dot pulses, the graph node
-shows a check, and a toast names the task. Lessons updates its Overview, rail,
-roadmap, and open article the same way. An existing lesson moving from `planned`
-or `skipped` to `done` animates and is announced; a first load or recovery
-from malformed JSON does not announce past completions. No reload, no polling.
+updates the open document and rail, and redraws the issue graph when it is
+open. When an existing issue changes to `done`, Leaf flashes and announces it.
+Lessons updates its Overview, rail, roadmap, and open article the same way. An
+existing lesson moving from `planned` or `skipped` to `done` animates and is
+announced; a first load or recovery from malformed JSON does not announce past
+completions. No reload, no polling.
 
 ## Markdown libraries
 
@@ -289,30 +310,45 @@ prints a summary, and exits 1 when a diagnostic has severity `error`. The page
 also shows diagnostics in the rail. A malformed document is a diagnostic, not a
 render failure: it still shows what it can.
 
-Workspace diagnostics cover a missing spec, missing spec sections, a task
-heading that is not `# NN: Title`, a duplicate number, a missing or unknown
-`Status:`, a missing acceptance-criteria section, dangling blockers, dependency
-cycles, and record front matter that does not match the map format.
+The workspace startup and `--check` summaries count issues, completed issues
+(`done`), and module files. They do not count tasks.
 
-## The task graph
+Workspace diagnostics include:
 
-Opening the Issues tab in the Context view shows the task graph instead of a
-file. Clicking a node opens that task and syncs the rail; choosing an issue or
-the graph icon switches back to reading. The graph and article are two views of
-the same work area, so they are never shown together. Every view has an
-in-page fullscreen button that fills the browser window; Esc exits.
+- **Errors:** missing or malformed `Status:` or `Blocked by:` lines in a spec,
+  blocker slugs that refer to missing issues, and dependency cycles.
+- **Warnings:** missing `spec.md`, missing `modules.md`, and missing spec
+  sections. `research.md` is optional.
 
-The graph draws every task as a node and every `Blocked by:` entry as an arrow
-from blocker to dependent. Layers run left to right by dependency depth.
-Statuses come from the `Status:` line: `pending` with no open blockers reads
-**Ready**, `pending` with open blockers reads **Waiting**, `in-progress` reads
-**In progress**, `done` reads **Done**, and `dropped` is drawn struck through.
-A cycle is reported as a diagnostic and the back edges are not drawn.
+Module files are checked against the map front-matter format.
 
-## Map records
+## Issue blocker graph
 
-The Map tab shows `map/` as a document tree, module folders included. A record
-opens as a document with its front matter shown as record facts: type, `since`
-commit, and the project files it covers. The files list is the link between a
-record and the code it governs; the body keeps the record's Constraints,
+The Issues tab shows one graph for all issues under `.context/issues/`.
+Clicking a node opens the issue's spec; its module map and optional research
+report have separate routes. The graph and article are two views of the same
+work area, so they are not shown together. Every view has an in-page fullscreen
+button that fills the browser window; Esc exits.
+
+The `to-issues` skill writes `spec.md` and `modules.md` in each issue folder.
+The spec starts with `# <Issue title>`, `Status: pending` for a new issue, and
+`Blocked by: None` or a comma-separated list of issue slugs, such as
+`Blocked by: session-store-expand, session-api-migrate`. Its required level-two
+sections are Problem Statement, Solution, Scenarios, Implementation Decisions,
+Constraints, Out of Scope, and Verification. The `implement` skill logs the
+commit and checks under Verification before marking the issue `done`.
+`modules.md` describes the change set, surrounding dependency chain and
+contracts, interface changes, and tests at its `Base:` commit.
+
+Each issue is a node and each `Blocked by:` entry points from blocker to
+dependent. Layers run left to right by dependency depth. A `pending` issue is
+**Ready** if every blocker is `done` (including when it has no blockers), and
+**Waiting** otherwise. A `dropped` issue never satisfies a blocker; neither do
+missing issues or issues with unknown status.
+
+## Module files
+
+The Map tab shows the module files under `map/` as a document tree. When a
+file opens, Leaf shows its type, `since` commit, and the list of source files
+it covers above the Markdown body. The body describes the module's Constraints,
 Architecture, and any Violations.

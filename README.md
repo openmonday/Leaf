@@ -47,33 +47,43 @@ it closed. `--check` scans the same target without starting a server.
 By default, workspaces open on **Overview**, a Markdown file tree rooted at
 `.context/`: `GLOSSARY.md`, `AGENTS.md`, `issues/`, `map/`, and anything else
 Markdown. The **Glossary**, **Map**, and **Issues** tabs keep their focused
-views. **Glossary** shows `GLOSSARY.md`. **Map** shows `map/` as a tree with
-module folders; a record opens with its front matter as record facts: the type,
-the `since` commit, and the project files it covers. **Issues** lists each issue
-with its progress, then its spec, research report, and tasks.
+views. **Glossary** shows `GLOSSARY.md`. **Map** groups module files by folder
+and shows each file’s type, `since` commit, and the source files it covers.
+**Issues** opens a blocker graph for the whole workspace. Select an issue to
+read its spec, module map, or optional research report. Old task files are
+still readable as plain Markdown in Overview; they aren't graph nodes.
 
-Opening the **Issues** tab shows the task graph; clicking a node opens the task,
-and the spec is a click away. Task numbers come from `# NN: Title` headings,
-not filenames. The workspace view excludes `reference/`, which holds checkouts
-of other projects. Edits made by you or an agent appear live over server-sent
-events. Every view can fill the browser
-window with in-page fullscreen. The round button at the top right cycles auto,
-light, and dark; auto follows the operating system.
+The workspace view excludes `reference/`, which holds checkouts of other
+projects. Edits made by you or an agent appear live over server-sent events.
+Every view can fill the browser window with in-page fullscreen. The round
+button at the top right cycles auto, light, and dark; auto follows the operating
+system.
 
-## Task graph
+## Issue blocker graph
 
-`Blocked by: 01, 02` draws an arrow from each blocker to its dependent. Columns
-run left to right by dependency depth. The node state comes from the `Status:`
-line: `pending` with no open blockers is **Ready**, `pending` with open blockers
-is **Waiting**, `in-progress` is **In progress**, `done` is **Done**, and
-`dropped` is struck through. A cycle is a diagnostic and its back edges are not
-drawn. The phone layout lists the same tasks, indented by column.
+The `to-issues` skill writes one folder per issue under `.context/issues/`.
+`spec.md` describes what changes and why, and `modules.md` lists the change
+set and surrounding module contracts at a specific commit. A `research.md`
+report is optional. The spec starts with an issue title and two lines:
 
-Diagnostics catch a missing spec, missing spec sections, a task heading that is
-not `# NN: Title`, a duplicate task number, a missing or unknown status, a
-missing acceptance-criteria section, a dangling blocker, a dependency cycle, and
-record front matter that does not match the map format. A diagnostic never
-blanks the page.
+```markdown
+# Migrate session reads
+
+Status: pending
+Blocked by: session-store-expand, session-api-migrate
+```
+
+`Blocked by:` lists issue folder names separated by commas, or `None` if there
+are no blockers. The graph draws arrows from blockers to the issues that depend
+on them. A `pending` issue is **Ready** only when every blocker is `done` (or
+there are none); otherwise it is **Waiting**. A `dropped` issue never satisfies
+a dependency. The other statuses are `in-progress` and `done`. When an existing
+issue changes to `done` while the page is open, Leaf flashes and announces it.
+
+Missing specs, module maps, or spec sections are warnings. Missing or malformed
+`Status:` or `Blocked by:` lines, references to missing issues, and dependency
+cycles are errors. Diagnostics don't blank the page. The workspace CLI summary
+counts issues, completed issues, and module files, not tasks.
 
 ## Lessons
 
@@ -83,7 +93,7 @@ leaf --check .lessons                  # counts and diagnostics; 1 on errors
 ```
 
 Leaf reads topics from `.lessons/<topic>/`. A lesson article lives at
-`<topic>/<lesson>/<lesson>.md`; the optional `learner.md` at the root records
+`<topic>/<lesson>/<lesson>.md`; the optional `learner.md` at the root describes
 what you know across topics. Each topic can have a `roadmap.json` written by
 the `roadmap` skill. The Overview shows progress and up to three ready lessons.
 A topic with a valid roadmap opens the same dependency graph used by Issues.
@@ -101,10 +111,10 @@ announces it. Leaf never writes the roadmap or changes a status.
 Open `.lessons` itself and select a topic or article in the browser to see its
 roadmap context. Lessons is not a tab inside the `.context` workspace.
 
-## Map records
+## Module files
 
-A record lives anywhere under `map/`, for example `map/payments/retry.md`, and
-starts with the limited front matter the `draw-map` skill writes:
+A module file lives anywhere under `map/`, for example `map/payments/retry.md`.
+It starts with the limited front matter the `draw-map` skill writes:
 
 ```markdown
 ---
@@ -116,27 +126,26 @@ since: abc123f
 ```
 
 The page shows the type, the `since` commit, and the covered files above the
-record body; the filename is the rail label, never the record title. The body
+Markdown body. The rail uses the filename, not the document title. The body
 renders like any other document, so Constraints, Architecture, and Violations
 stay readable and linkable.
 
 ## Running servers
 
-Every server records itself after it starts listening, then removes the record
-when it exits. `leaf list` reads those records, removes stale entries, and
-prints the PID, port, mode, URL, and target. `leaf kill` stops the servers you
-name by PID:
+Every server adds an entry to the local registry when it starts listening and
+removes it on exit. `leaf list` prunes stale entries and prints the PID, port,
+mode, URL, and target. `leaf kill` stops the servers you name by PID:
 
 ```bash
 leaf list                                # human-readable table
-leaf list --json                         # machine-readable records
+leaf list --json                         # machine-readable server list
 leaf kill 48213                          # stop one server with SIGTERM
 leaf kill 48213 48214                    # stop several servers
 leaf kill --all                          # stop every running leaf server
 leaf kill --force 48213                  # SIGKILL instead of SIGTERM
 ```
 
-Records live under `$XDG_STATE_HOME/leaf/servers` (by default
+Registry files live under `$XDG_STATE_HOME/leaf/servers` (by default
 `~/.local/state/leaf/servers`). `LEAF_STATE_DIR` overrides the state directory.
 Only servers started by the current user are visible.
 
@@ -226,7 +235,7 @@ them with `--host 0.0.0.0` on an untrusted network.
 │   │   ├── article/        article view, Markdown rendering, math
 │   │   ├── rail/           navigation trees and diagnostics
 │   │   ├── graph/          shared dependency layout and rendering
-│   │   ├── context/        task states and graph adapter
+│   │   ├── context/        issue states and graph adapter
 │   │   └── lessons/        Lessons routes, views, progress, and graph adapter
 │   └── styles/             styles loaded by the shell
 ├── scripts/setup-cli.sh    link and verify the global `leaf` command
@@ -238,7 +247,7 @@ them with `--host 0.0.0.0` on an untrusted network.
 The selected mode supplies the server’s scanner and read policy; the shell and
 HTTP routes are shared. The library scanner and Context Overview share a
 Markdown tree walker but keep their own filters and diagnostics. In the browser,
-Context tasks and Lessons roadmaps supply nodes and edges to the same renderer.
+Context issues and Lessons roadmaps supply nodes and edges to the same renderer.
 
 Third-party notices: marked is MIT-licensed; highlight.js is BSD-3-Clause
 (see `public/highlight.LICENSE.txt`); KaTeX is MIT-licensed (see

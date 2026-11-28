@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { parseArgv, routeArgv, validateOptions } from "../src/cli/args.mjs";
-import { lesson, makeLessons, makeWorkspace } from "./helpers.mjs";
+import { lesson, makeLessons, makeWorkspace, SPEC_MD } from "./helpers.mjs";
 
 
 function route(argv) {
@@ -126,8 +126,8 @@ test("leaf --check scans the exact selected folder without marker checks or pare
   const leaf = fileURLToPath(new URL("../src/leaf.mjs", import.meta.url));
   for (const [relative, expected] of [
     [".", /0 sections · 0 documents/],
-    [".context", /1 issue · 0 tasks/],
-    [".context/issues", /1 section · 1 document/],
+    [".context", /1 issue \(0 done\) · 1 module file/],
+    [".context/issues", /1 section · 2 documents/],
     [".context/reference/other", /1 section · 1 document/],
   ]) {
     const result = spawnSync(process.execPath, [leaf, "--check", relative], {
@@ -136,4 +136,22 @@ test("leaf --check scans the exact selected folder without marker checks or pare
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, expected);
   }
+});
+
+test("workspace check reports issue completion and fails on a missing blocker", async (t) => {
+  const { root, issue, cleanup } = await makeWorkspace();
+  t.after(cleanup);
+  const leaf = fileURLToPath(new URL("../src/leaf.mjs", import.meta.url));
+  const check = () => spawnSync(process.execPath, [leaf, "--check", ".context"], {
+    cwd: root, encoding: "utf8", timeout: 5000,
+  });
+  await writeFile(path.join(issue, "spec.md"), SPEC_MD.replace("Status: pending", "Status: done"));
+  const completed = check();
+  assert.equal(completed.status, 0, completed.stderr);
+  assert.match(completed.stdout, /1 issue \(1 done\)/);
+
+  await writeFile(path.join(issue, "spec.md"), SPEC_MD.replace("Blocked by: None", "Blocked by: absent"));
+  const blocked = check();
+  assert.equal(blocked.status, 1, blocked.stderr);
+  assert.match(blocked.stdout, /error\s+issues\/demo\/spec\.md: blocked by "absent"/);
 });

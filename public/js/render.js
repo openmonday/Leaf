@@ -2,7 +2,6 @@
 
 import { S, docsMode, lessonsMode } from "./state.js";
 import { configuredDefault, tabDefs } from "./tabs.js";
-import { num } from "./context/tasks.js";
 import { renderArticle } from "./article/index.js";
 import { renderGraph } from "./graph/index.js";
 import { renderRail } from "./rail/index.js";
@@ -56,9 +55,7 @@ function renderTabs() {
 
 function docTitle() {
   if (!S.doc) return "leaf";
-  if (S.doc.kind === "spec") return S.doc.issue.title;
-  if (S.doc.kind === "task") return `${num(S.doc.task.n)} ${S.doc.task.title}`;
-  if (S.doc.kind === "research") return `${S.doc.issue.title} · Research`;
+  if (S.doc.issue && S.doc.kind !== "spec") return `${S.doc.issue.title} · ${S.doc.title}`;
   return S.doc.title;
 }
 

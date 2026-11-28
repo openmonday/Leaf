@@ -1,36 +1,36 @@
-/* Walk map/ and validate the front matter of its records. */
+/* Walk map/ and validate module file front matter. */
 import fs from "node:fs/promises";
 import path from "node:path";
 import { titleCase } from "../../documents/markdown.mjs";
-import { parseRecord } from "./record.mjs";
+import { parseModuleFile } from "./module-file.mjs";
 import { readIfExists } from "./filesystem.mjs";
 
 const MD_RE = /\.md$/i;
 
-async function scanRecord(assist, rel, slug, diagnostics) {
+async function scanModuleFile(assist, rel, slug, diagnostics) {
   const md = await readIfExists(path.join(assist, rel));
   if (md == null) return null;
-  const record = parseRecord(md);
-  for (const problem of record.problems) {
-    diagnostics.push({ severity: "warn", path: rel, message: `record front matter: ${problem}` });
+  const moduleFile = parseModuleFile(md);
+  for (const problem of moduleFile.problems) {
+    diagnostics.push({ severity: "warn", path: rel, message: `module file front matter: ${problem}` });
   }
-  if (record.type === "feat" && !record.hasFeature) {
-    diagnostics.push({ severity: "warn", path: rel, message: 'feat record has no "## Feature" section' });
+  if (moduleFile.type === "feat" && !moduleFile.hasFeature) {
+    diagnostics.push({ severity: "warn", path: rel, message: 'feat module file has no "## Feature" section' });
   }
-  if (record.type === "refactor" && (!record.hasConstraints || !record.hasArchitecture)) {
-    diagnostics.push({ severity: "warn", path: rel, message: 'refactor record needs "## Constraints" and "## Architecture"' });
+  if (moduleFile.type === "refactor" && (!moduleFile.hasConstraints || !moduleFile.hasArchitecture)) {
+    diagnostics.push({ severity: "warn", path: rel, message: 'refactor module file needs "## Constraints" and "## Architecture"' });
   }
   return {
-    ...record,
+    ...moduleFile,
     slug,
     path: rel,
-    title: record.title || titleCase(path.basename(rel, ".md")),
+    title: moduleFile.title || titleCase(path.basename(rel, ".md")),
   };
 }
 
-/** Every record under `map/`, including module folders. */
+/** Every module file under `map/`, including module folders. */
 export async function scanMap(assist, mapDirectory, diagnostics) {
-  const records = [];
+  const moduleFiles = [];
   const walk = async (rel) => {
     let entries;
     try {
@@ -48,10 +48,10 @@ export async function scanMap(assist, mapDirectory, diagnostics) {
       }
       if (!entry.isFile() || !MD_RE.test(entry.name)) continue;
       const slug = childRel.slice(mapDirectory.length + 1).replace(/\.md$/, "");
-      const record = await scanRecord(assist, childRel, slug, diagnostics);
-      if (record) records.push(record);
+      const moduleFile = await scanModuleFile(assist, childRel, slug, diagnostics);
+      if (moduleFile) moduleFiles.push(moduleFile);
     }
   };
   await walk(mapDirectory);
-  return { path: mapDirectory, records };
+  return { path: mapDirectory, moduleFiles };
 }
