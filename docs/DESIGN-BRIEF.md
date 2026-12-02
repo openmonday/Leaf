@@ -1,11 +1,11 @@
-# Design brief — beautify the leaf page
+# Design brief — beautify the folio page
 
-> Historical brief. The app now lives in `src/` (server and library) and
-> `public/` (shell, styles, client modules). The layout has been split since
-> this brief was written, and the workspace moved to `.context/` (glossary, module files,
-> issues, tasks). The visual and behaviour contracts below still
-> apply; read "ticket" as "task", "feature" as "issue", and "architecture
-> note" as "module file". See [current commands](API.md#open-a-path).
+> Historical brief, written for the earlier `leaf` viewer. The product is now
+> **folio**, and the workspace-specific parts no longer apply: the viewer no
+> longer keys on `.context/` or `.lessons/`, and the agent CLI described below
+> (`add`, `done`, `rm`) has been removed. The visual and behaviour contracts
+> still apply. Read "ticket" as "issue" and "architecture note" as "module
+> file". See [current commands](API.md#commands) and the [README](../README.md).
 
 You are taking over a small, self-contained tool and making it beautiful, clear,
 and unmistakably Claude. This is a visual and interaction redesign, not a

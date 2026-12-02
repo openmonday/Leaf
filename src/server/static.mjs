@@ -20,7 +20,9 @@ const MAX_STATIC = 4 * 1024 * 1024;
 
 /** Serve a file under `publicDir`; returns false when the route is not a static asset. */
 export async function serveStatic(publicDir, pathname, req, res) {
-  const root = path.resolve(publicDir);
+  // Compare against the real path: when the folder sits behind a symlink
+  // (macOS /var → /private/var), every real file would otherwise look outside.
+  const root = await fsp.realpath(publicDir).catch(() => path.resolve(publicDir));
   let rel;
   try {
     rel = decodeURIComponent(pathname);

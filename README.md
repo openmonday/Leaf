@@ -1,70 +1,93 @@
-# leaf
+# folio
 
-A live, read-only viewer for a `.context` engineering workspace, a `.lessons`
-learning collection, or any folder of Markdown. Edit the source files and the
-page follows. No dependencies, no build step:
-Node 18+ and plain HTML, CSS, and JavaScript. Markdown is rendered with vendored
-marked, highlighted with a vendored highlight.js build, and LaTeX math is
-rendered with vendored KaTeX that loads only when a document contains math.
-Everything stays local.
+A live, read-only lens over folders of Markdown, plans, issues, and module
+maps. Point it at a folder and it shows every Markdown document as a browsable
+tree, and adds a view for each kind of structure it finds inside: dependency
+graphs of plans, issue boards, and module maps.
+
+Edit the files in any editor and the page follows. Nothing is written back.
+
+No dependencies, no build step: Node 18+ and plain HTML, CSS, and JavaScript.
+Markdown is rendered with vendored marked, highlighted with a vendored
+highlight.js build, and LaTeX math is rendered with vendored KaTeX, which loads
+only when a document contains math. Everything stays local.
 
 ```bash
-npm start        # serve your local workspace at http://127.0.0.1:7777
+npm start        # serve the current folder at http://127.0.0.1:7777
 npm run check    # scan once, print diagnostics, exit 1 on errors
 npm test         # run the test suite
-./scripts/setup-cli.sh  # link, verify, and install the `leaf` command
+./scripts/setup-cli.sh  # link, verify, and install the `folio` command
 ```
 
 ## Open something
 
 ```bash
-leaf                                    # current folder
-leaf ~/notes                            # a Markdown library
-leaf .context                           # a workspace
-leaf .lessons                           # Lessons overview; pick a topic in the browser
-leaf .lessons/python                    # Python files as a regular Markdown library
-leaf .context/issues/demo/spec.md       # open this file in a Markdown library
-leaf open list                           # a folder literally named "list"
-leaf -- list                             # same, using the option terminator
+folio                                   # current folder
+folio ~/notes                           # any folder of Markdown
+folio ~/work/project/.ir                # any folder; structure is detected from its contents
+folio ~/notes/guides/install.md         # open this document; its folder is the tree root
+folio open list                         # a folder literally named "list"
+folio -- list                           # same, using the option terminator
 ```
 
-The first word is a command. `open` is the default, so a bare path does not
-need it. A command name always wins over a folder with the same name; use
-`leaf open <path>` or put `--` before the path to open the folder itself.
+The first word is a command. `open` is the default, so a bare path does not need
+it. A command name always wins over a folder with the same name; use
+`folio open <path>` or put `--` before the path to open the folder itself.
 
-On startup, leaf lists every Markdown file it detected in the target and marks
-the document it opened. The list uses the same `●` / `○` treatment as the
-skills manager: filled means opened, hollow means available.
+Folio never looks at a folder's name to decide what it is. A folder named
+`.context`, `.ir`, `.lessons`, or `work/tickets` gets the same treatment: its
+contents decide which views appear. Folio does not search parent folders or
+special child folders.
 
-`leaf` chooses the view from the name of the folder you open. Only `.context`
-and `.lessons` are special, even if they're empty. Leaf doesn't search parent
-folders or look for special folders inside the target. Opening any other folder,
-or any Markdown file, uses the Markdown library, even if the path is inside
-`.context` or `.lessons`. A file opens in a library rooted at its containing
-folder. With a file the browser opens automatically; pass `--no-open` to keep
-it closed. `--check` scans the same target without starting a server.
+When you open a Markdown file, the browser opens on that document. Pass
+`--no-open` to keep the browser closed, or `--open` to open it for a folder.
+`--check` scans the same target without starting a server.
 
-By default, workspaces open on **Overview**, a Markdown file tree rooted at
-`.context/`: `GLOSSARY.md`, `AGENTS.md`, `issues/`, `map/`, and anything else
-Markdown. The **Glossary**, **Map**, and **Issues** tabs keep their focused
-views. **Glossary** shows `GLOSSARY.md`. **Map** groups module files by folder
-and shows each file’s type, `since` commit, and the source files it covers.
-**Issues** opens a blocker graph for the whole workspace. Select an issue to
-read its spec, module map, or optional research report. Old task files are
-still readable as plain Markdown in Overview; they aren't graph nodes.
+## What it recognizes
 
-The workspace view excludes `reference/`, which holds checkouts of other
-projects. Edits made by you or an agent appear live over server-sent events.
-Every view can fill the browser window with in-page fullscreen. The round
-button at the top right cycles auto, light, and dark; auto follows the operating
-system.
+Each lens looks at file contents and adds views only when it finds matching
+material. A folder with none of these still works as a plain Markdown library.
 
-## Issue blocker graph
+| Lens | Recognized by | View |
+| --- | --- | --- |
+| **Plans** | a JSON file with a `units` (or `lessons`, `nodes`, `tasks`) list of objects with a `slug` | a dependency graph with a list, and a schedule when units have dates |
+| **Issues** | a folder whose `spec.md` has a `Status:` or `Blocked by:` line | a blocker graph and list of the issues in the folder |
+| **Modules** | a folder with an `interface.md` (not an issue folder) | a module map with cards and a graph |
 
-The `to-issues` skill writes one folder per issue under `.context/issues/`.
-`spec.md` describes what changes and why, and `modules.md` lists the change
-set and surrounding module contracts at a specific commit. A `research.md`
-report is optional. The spec starts with an issue title and two lines:
+Pinned files are surfaced on the overview when they sit near the root: a
+glossary (`GLOSSARY.md`, `TERMS.md`, or `CONTEXT.md`), `README.md`, an agent
+guide (`AGENTS.md` or `CLAUDE.md`), and `learner.md`.
+
+### Plans
+
+A plan is any JSON file with a unit list. The viewer reads field names
+tolerantly and ignores unknown fields; strict validation belongs to whatever
+writes the file.
+
+```json
+{
+  "title": "Python basics",
+  "goal": "Write small programs",
+  "units": [
+    { "slug": "intro", "title": "Hello", "status": "done" },
+    { "slug": "loops", "title": "Loops", "status": "planned", "requires": ["intro"] }
+  ]
+}
+```
+
+- `slug` identifies a unit (`id` also works). Duplicate slugs are errors.
+- Prerequisites come from `requires`, `dependsOn`, `blockedBy`, or `after`.
+  Naming a unit that is not in the same plan is an error, and so is a cycle.
+- A unit with a Markdown note named after its slug (`loops.md`) links to it.
+  When several notes share the name, the one under the unit's `module` or the
+  plan's folder wins.
+- A `reviews.json` next to the plan adds spaced-review state; the overview lists
+  what is due.
+
+### Issues
+
+An issue is a folder with a `spec.md` that starts with a title and two header
+lines:
 
 ```markdown
 # Migrate session reads
@@ -73,185 +96,158 @@ Status: pending
 Blocked by: session-store-expand, session-api-migrate
 ```
 
-`Blocked by:` lists issue folder names separated by commas, or `None` if there
-are no blockers. The graph draws arrows from blockers to the issues that depend
-on them. A `pending` issue is **Ready** only when every blocker is `done` (or
-there are none); otherwise it is **Waiting**. A `dropped` issue never satisfies
-a dependency. The other statuses are `in-progress` and `done`. When an existing
-issue changes to `done` while the page is open, Leaf flashes and announces it.
+`Blocked by:` takes comma-separated slugs of issues in the same folder, or
+`None`. Every other Markdown file beside the spec (`research.md`, `interface.md`,
+anything a skill adds) is shown as a companion document.
 
-Missing specs, module maps, or spec sections are warnings. Missing or malformed
-`Status:` or `Blocked by:` lines, references to missing issues, and dependency
-cycles are errors. Diagnostics don't blank the page. The workspace CLI summary
-counts issues, completed issues, and module files, not tasks.
+Statuses: `pending`, `in-progress` (shown as active), `done`, and `dropped`. A
+pending issue is **Ready** when every blocker is `done`; otherwise it is
+**Waiting**. A `dropped` blocker never satisfies a dependency. Checkboxes under a
+`## Verification` heading show progress.
 
-## Lessons
+### Modules
 
-```bash
-leaf .lessons                          # progress and what’s ready to learn
-leaf --check .lessons                  # counts and diagnostics; 1 on errors
-```
-
-Leaf reads topics from `.lessons/<topic>/`. A lesson article lives at
-`<topic>/<lesson>/<lesson>.md`; the optional `learner.md` at the root describes
-what you know across topics. Each topic can have a `roadmap.json` written by
-the `roadmap` skill. The Overview shows progress and up to three ready lessons.
-A topic with a valid roadmap opens the same dependency graph used by Issues.
-A node opens its article if one exists, or shows its objective if it doesn't.
-On phones the graph becomes an indented list.
-
-`planned` lessons are **Ready** when their prerequisites are `done` or
-`skipped`, and **Waiting** otherwise. Skipped lessons remain on the roadmap
-and are counted separately from done or remaining lessons. The article strip
-shows where a lesson sits in the roadmap and links to readable neighbors and
-prerequisites. Topics without a usable roadmap still show their lesson files.
-When an existing lesson is marked done on disk, the view updates in place and
-announces it. Leaf never writes the roadmap or changes a status.
-
-Open `.lessons` itself and select a topic or article in the browser to see its
-roadmap context. Lessons is not a tab inside the `.context` workspace.
-
-## Module files
-
-A module file lives anywhere under `map/`, for example `map/payments/retry.md`.
-It starts with the limited front matter the `draw-map` skill writes:
+A module folder holds an `interface.md` with front matter:
 
 ```markdown
 ---
-type: feat
 files:
   - src/payments/
 since: abc123f
+inputs:
+  - map/ledger
+outputs:
+  - map/reports
 ---
+
+# Payments
+
+## Role
+
+Charges cards and records the result.
+
+## Interface
+
+- `charge(order)` returns a receipt.
 ```
 
-The page shows the type, the `since` commit, and the covered files above the
-Markdown body. The rail uses the filename, not the document title. The body
-renders like any other document, so Constraints, Architecture, and Violations
-stay readable and linkable.
+`inputs` and `outputs` are matched by path suffix, so `map/ledger` and
+`.ir/map/ledger` find the same module. Both ends of an edge are merged. An
+optional `rules.md` beside it lists `## Rules` and `## Breaches`; a non-empty
+Breaches section marks the module as in breach.
+
+## Diagnostics
+
+Problems appear as diagnostics, never as a blank page. Each has a severity:
+
+- **error**: a broken dependency, a duplicate slug, a cycle, or an issue
+  without a valid Status or Blocked by line. `folio --check` exits 1.
+- **warn**: a missing note for a done unit, an unknown status, a module with no
+  files or `since` commit, or a reference that matches no module.
+
+A lens that throws becomes a warning and the other views still render.
+
+## Live updates
+
+Changes to any file under the folder are pushed to the open page over
+server-sent events. A change to a document, a plan, or an issue refreshes the
+view in place. When an issue or unit changes to done while the page is open,
+Folio flashes and announces it.
+
+## The page
+
+- **Overview** shows pinned files, recent documents, progress for each view, and
+  the ready and due items.
+- **Files** (rail, toggle with `B`) is the Markdown tree. Folders with no
+  documents are not shown.
+- **Views** are the tabs along the top, one group per lens. Presentations
+  (graph, list, schedule, cards) switch in the view header and are remembered
+  per view.
+- **Search** opens with `/` or `⌘K` (`Ctrl+K`), and jumps to any view, node, or
+  document.
+- `Esc` closes the detail panel. The round button at the top right cycles
+  auto, light, and dark; auto follows the operating system.
+
+Markdown renders with syntax highlighting. Relative links become in-page links,
+and local images, PDFs, and media load through a path-confined asset route. The
+URL names what is on screen (for example `#/doc/guides/install.md` or
+`#/plans/python/loops?v=list`), so any view can be bookmarked.
+
+LaTeX math works in every document: use `$...$` or `\(...\)` for inline math and
+`$$...$$` or `\[...\]` on their own lines for display math. Formulas inside code
+spans and fenced blocks stay literal.
 
 ## Running servers
 
-Every server adds an entry to the local registry when it starts listening and
-removes it on exit. `leaf list` prunes stale entries and prints the PID, port,
-mode, URL, and target. `leaf kill` stops the servers you name by PID:
+Every server registers itself while it listens and removes the entry on exit.
+`folio list` prints the PID, port, and URL of each running server, and
+`folio kill` stops servers by PID:
 
 ```bash
-leaf list                                # human-readable table
-leaf list --json                         # machine-readable server list
-leaf kill 48213                          # stop one server with SIGTERM
-leaf kill 48213 48214                    # stop several servers
-leaf kill --all                          # stop every running leaf server
-leaf kill --force 48213                  # SIGKILL instead of SIGTERM
+folio list                              # human-readable table
+folio list --json                       # machine-readable server list
+folio kill 48213                        # stop one server with SIGTERM
+folio kill 48213 48214                  # stop several
+folio kill --all                        # stop every running folio server
+folio kill --force 48213                # SIGKILL instead of SIGTERM
 ```
 
-Registry files live under `$XDG_STATE_HOME/leaf/servers` (by default
-`~/.local/state/leaf/servers`). `LEAF_STATE_DIR` overrides the state directory.
-Only servers started by the current user are visible.
+Registry files live under `$FOLIO_STATE_DIR` if set, otherwise
+`$XDG_STATE_HOME/folio/servers`, otherwise `~/.local/state/folio/servers`. Only
+servers started by the current user are visible.
 
-## Settings
+The default port is 7777; if it is busy, Folio tries the next eight. Use
+`--port <n>` to choose one, and `--port 0` for any free port.
 
-Settings for the `.context` workspace's top tabs are global (stored once per
-user, not per project) and changed with `leaf config`:
+## Safety
 
-```bash
-leaf config                              # show settings and the file path
-leaf config order issues map glossary
-leaf config default issues
-leaf config hide map
-leaf config unhide map
-leaf config reset
-```
+- The viewer is read-only. Every HTTP route refuses writes with `405`.
+- Reads are confined to the folder you opened, symlinks included. Documents
+  and assets outside it are not served.
+- Assets are limited to an allowlist of image, media, and document types.
+- Dot-folders are read, because tools keep their state there. Well-known noise
+  (`node_modules`, `dist`, `.git`, and similar) is skipped, and so is any
+  nested git checkout, which is somebody else's project.
+- The server binds to `127.0.0.1` and has no authentication. Do not expose it
+  with `--host 0.0.0.0` on an untrusted network.
 
-`order` sets the top-tab order, `default` picks the tab that opens when you name
-no document, and `hide` removes a tab from the top bar (the path still works).
-**Overview** is always the first workspace tab and is not configurable; the
-sections are `glossary`, `map`, and `issues`. The old names `context`,
-`architecture`, and `features` are accepted as aliases. Reload an open page to
-apply a change. Set `LEAF_CONFIG` to use another file, or `XDG_CONFIG_HOME` to
-move the default `~/.config/leaf/config.json`.
-
-## Markdown libraries
-
-Any folder of Markdown opens the same way:
-
-```bash
-leaf ~/notes
-leaf ~/notes/guides/install.md
-```
-
-Every top-level folder becomes a tab and section; root-level Markdown files go
-in an **Overview** tab. **Overview** shows the whole library tree rooted at the
-folder you opened: root files first, then every top-level folder and its
-contents. Any other tab treats its folder as the tree root, the way an IDE
-opens a subfolder: **Questions** starts at `questions/`, and **Architecture**
-starts at `architecture/`. The parent folder is not shown.
-Tabs still jump to a section and its first document. Folders render as nested
-nodes, and `README.md` / `index.md` sort before other files (numbers sort
-naturally).
-Labels are display-only and uppercased in CSS; folder names never change on
-disk. Folders show their real names, so `architecture/` does not become
-Architecture. Hairline connectors join each folder to its contents, and the
-line leading to the open document, like the folder icons along that branch, is
-clay. Tree labels stay on one line and ellipsize when long; navigating to a
-nested document opens its folder branch automatically. Folder rows use mono
-type with a trailing `/` and a document count; a collapsed folder ends in `/ …`.
-Files show their real filenames, never the Markdown H1; the open document gets
-a clay label wash, and every filename underlines on hover. The rail heading
-shows the current section name. Fenced code blocks are
-highlighted locally by language (language-less blocks fall back to detection
-when confident). Relative Markdown links become in-page links, and local
-images, PDFs, and media load through a path-confined asset route. The URL
-keeps the open document, e.g. `#/docs/guides/install.md`, so it can be
-bookmarked.
-
-LaTeX math works in every Markdown view. Use `$...$` or `\(...\)` for inline
-math and `$$...$$` or `\[...\]` on their own lines for display math.
-Formulas inside code spans and fenced blocks stay literal, and KaTeX loads
-lazily on the first document that needs it.
-
-All modes bind to `127.0.0.1` and have no authentication. Do not expose
-them with `--host 0.0.0.0` on an untrusted network.
+Third-party notices: marked is MIT-licensed; highlight.js is BSD-3-Clause (see
+`public/highlight.LICENSE.txt`); KaTeX is MIT-licensed (see
+`public/katex.LICENSE.txt`).
 
 ## Layout
 
 ```text
 .
-├── .context/               local workspace (not included in the repository)
 ├── src/
-│   ├── leaf.mjs            CLI entry and command dispatch
-│   ├── serve.mjs           HTTP startup and server lifecycle
-│   ├── cli/                command handlers, arguments, target resolution
-│   ├── server/             read routes, SSE, static assets, watcher, reporting
-│   └── lib/
-│       ├── config/         Context and Lessons layouts, user navigation settings
-│       ├── scanners/       Markdown library, Lessons, and workspace navigation models
-│       ├── roadmap/        shared roadmap parsing and validation
-│       └── documents/      shared Markdown helpers, file discovery, safe reads
+│   ├── folio.mjs           CLI entry and command dispatch
+│   ├── brand.mjs           the product name, state directory, and env var
+│   ├── serve.mjs           HTTP startup, watcher, and server lifecycle
+│   ├── cli/                argument parsing, help, open, list/kill, target resolution
+│   ├── core/               walk, read, workspace scan, Markdown and front matter helpers
+│   ├── lenses/             plans, issues, modules, pins, and the shared graph analysis
+│   └── server/             HTTP routes, SSE events, static files, registry, reports
 ├── public/
-│   ├── app.js              browser entry and application wiring
-│   ├── js/                 shared page state, navigation, rendering, live updates
-│   │   ├── routing/        document entries, hash routes, path encoding
-│   │   ├── article/        article view, Markdown rendering, math
-│   │   ├── rail/           navigation trees and diagnostics
-│   │   ├── graph/          shared dependency layout and rendering
-│   │   ├── context/        issue states and graph adapter
-│   │   └── lessons/        Lessons routes, views, progress, and graph adapter
-│   └── styles/             styles loaded by the shell
-├── scripts/setup-cli.sh    link and verify the global `leaf` command
-├── tools/shot.mjs          headless screenshot helper
-├── docs/                   API reference, design brief, reference images
-└── test/                   node:test fixtures and tests
+│   ├── shell.html          the page
+│   ├── app.js              browser entry and wiring
+│   ├── js/                 state, router, live updates, theme, API client
+│   │   ├── views/          overview, lens views and presentations, detail panel
+│   │   ├── article/        Markdown rendering, math, table of contents
+│   │   ├── ui/             top bar, file rail, palette, shortcuts, components
+│   │   └── graph/          dependency layout shared by plans, issues, and modules
+│   ├── styles/             stylesheets loaded by the shell
+│   └── marked, highlight, katex   vendored libraries
+├── scripts/setup-cli.sh    link and verify the global `folio` command
+├── tools/shot.mjs          headless screenshot helper (Chromium over CDP)
+├── docs/
+│   ├── API.md              commands, file formats, HTTP API, and hash routes
+│   └── DESIGN-BRIEF.md     the original design brief (historical)
+└── test/                   node:test suite and shared fixtures
 ```
 
-The selected mode supplies the server’s scanner and read policy; the shell and
-HTTP routes are shared. The library scanner and Context Overview share a
-Markdown tree walker but keep their own filters and diagnostics. In the browser,
-Context issues and Lessons roadmaps supply nodes and edges to the same renderer.
+The lenses never touch the disk themselves: the walker collects Markdown and
+JSON candidates in one pass, and each lens works from that. Adding a new kind of
+structure means adding a lens to `src/lenses/index.mjs`.
 
-Third-party notices: marked is MIT-licensed; highlight.js is BSD-3-Clause
-(see `public/highlight.LICENSE.txt`); KaTeX is MIT-licensed (see
-`public/katex.LICENSE.txt`).
-
-See [`docs/API.md`](docs/API.md) for the command, modes, read-only HTTP API,
-and hash routes.
+See [`docs/API.md`](docs/API.md) for the command reference, the file formats the
+lenses read, the read-only HTTP API, and the hash routes.

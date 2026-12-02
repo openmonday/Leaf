@@ -1,4 +1,4 @@
-/* Shared temporary-workspace fixtures for the node:test suite. */
+/* Shared temporary-folder fixtures for the node:test suite. */
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -16,110 +16,69 @@ A fixture issue.
 
 Build it.
 
-## Scenarios
-
-1. Opening this issue shows the expected spec.
-
-## Implementation Decisions
-
-Keep it small. Testing: assert the contract.
-
-## Constraints
-
-- Keep it read-only: no writes.
-
-**Supersedes:** None
-
-## Out of Scope
-
-Everything else.
-
 ## Verification
+
+- [x] Opening this issue shows the expected spec.
+- [ ] Nothing else.
 `;
 
-export const MODULES_MD = `# Demo: modules
-
-Base: 0123456789abcdef0123456789abcdef01234567
-
-## Change set
-
-A fixture module.
-
-## Dependency chain
-
-## Contracts
-
-## Interface changes
-
-None.
-
-## Tests
-`;
-
-export const MODULE_FILE_MD = `---
-type: feat
+export const INTERFACE_MD = `---
 files:
   - src/one.mjs
 since: 0123456
+inputs:
+  - map/two
 ---
 
 # One
 
-## Feature
+## Role
 
 Does one thing.
 
-## Constraints
+## Interface
 
-- Keep it.
-
-## Architecture
-
-It works.
+- \`one()\` returns a value.
 `;
 
-export async function makeWorkspace() {
-  const root = await mkdtemp(path.join(os.tmpdir(), "leaf-test-"));
-  const ws = path.join(root, ".context");
-  const issue = path.join(ws, "issues", "demo");
-  await mkdir(issue, { recursive: true });
-  await mkdir(path.join(ws, "map"), { recursive: true });
-  await mkdir(path.join(ws, "reference", "other"), { recursive: true });
+export const RULES_MD = `# Rules
 
-  await writeFile(
-    path.join(ws, "GLOSSARY.md"),
-    "# Glossary\n\n## Workspace\n\nThe workspace.\n\n## Issue\n\nA unit of work.\n",
-  );
-  await writeFile(path.join(ws, "map", "one.md"), MODULE_FILE_MD);
-  await writeFile(path.join(issue, "spec.md"), SPEC_MD);
-  await writeFile(path.join(issue, "modules.md"), MODULES_MD);
-  await writeFile(path.join(ws, "reference", "other", "README.md"), "# Other project\n");
+## Rules
 
+- Keep it pure.
+
+## Breaches
+
+None
+`;
+
+/** A folder with an issue, a module, a pinned glossary, and a plain note. */
+export async function makeFolder(prefix = "folio-test-") {
+  const root = await mkdtemp(path.join(os.tmpdir(), prefix));
+  const put = async (rel, text) => {
+    const file = path.join(root, rel);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, text);
+  };
+  await put("issues/demo/spec.md", SPEC_MD);
+  await put("issues/demo/research.md", "# Findings\n\nSome notes.\n");
+  await put("map/one/interface.md", INTERFACE_MD);
+  await put("map/one/rules.md", RULES_MD);
+  await put("map/two/interface.md", "# Two\n\n## Role\n\nThe second module.\n");
+  await put("GLOSSARY.md", "# Glossary\n\n## Workspace\n\nThe folder.\n");
+  await put("notes/today.md", "# Today\n");
   return {
     root,
-    ws,
-    issue,
-    reference: path.join(ws, "reference"),
+    put,
     cleanup: () => rm(root, { recursive: true, force: true }),
   };
 }
 
-export function lesson(slug, status = "planned", requires = []) {
-  return { slug, title: slug, objective: `Learn ${slug}`, requires, status };
+/** A plan file: JSON with a list of units and optional extras. */
+export function plan(units, extra = {}) {
+  return JSON.stringify({ title: "Plan", goal: "Learn it", units, ...extra }, null, 2);
 }
 
-export async function makeLessons(t) {
-  const root = await mkdtemp(path.join(os.tmpdir(), "leaf-lessons-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const lessonsRoot = path.join(root, ".lessons");
-  await mkdir(lessonsRoot);
-  const put = async (rel, text = "# Document\n") => {
-    const file = path.join(lessonsRoot, rel);
-    await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, text);
-  };
-  const roadmap = (topic, entries, extra = {}) => put(`${topic}/roadmap.json`, JSON.stringify({
-    title: `${topic} roadmap`, goal: "Master this topic", lessons: entries, ...extra,
-  }));
-  return { root, lessonsRoot, put, roadmap };
-}
+export const unit = (slug, status = "planned", requires = [], more = {}) => ({
+  slug, title: slug, objective: `Learn ${slug}`, requires, status, ...more,
+});

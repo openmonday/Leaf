@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { listServers, stopServer } from "../src/lib/servers.mjs";
-import { lesson, makeLessons, makeWorkspace } from "./helpers.mjs";
+import { listServers } from "../src/server/registry.mjs";
+import { makeFolder } from "./helpers.mjs";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const LEAF = path.join(HERE, "..", "src", "leaf.mjs");
+const FOLIO = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "folio.mjs");
 
-async function waitFor(read, timeout = 5000) {
+async function waitFor(read, timeout = 8000) {
   const deadline = Date.now() + timeout;
   for (;;) {
     const value = await read();
@@ -22,25 +21,25 @@ async function waitFor(read, timeout = 5000) {
   }
 }
 
-async function run(args, env) {
-  const child = spawn(process.execPath, [LEAF, ...args], { env, stdio: ["ignore", "pipe", "pipe"] });
-  let stdout = "";
-  child.stdout.setEncoding("utf8");
-  child.stdout.on("data", (chunk) => { stdout += chunk; });
-  const [code] = await once(child, "close");
-  return { code, stdout };
+function run(args, env, cwd) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [FOLIO, ...args], { env, cwd, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.on("close", (code) => resolve({ code, stdout }));
+  });
 }
 
-test("leaf list and leaf kill see a running server", async (t) => {
-  const workspace = await makeWorkspace();
-  const state = await mkdtemp(path.join(os.tmpdir(), "leaf-state-"));
+test("folio starts a server, lists it, and kills it by pid", { timeout: 15000 }, async (t) => {
+  const folder = await makeFolder();
+  t.after(folder.cleanup);
+  const state = await mkdtemp(path.join(os.tmpdir(), "folio-state-"));
   t.after(() => rm(state, { recursive: true, force: true }));
-  t.after(workspace.cleanup);
+  const env = { ...process.env, FOLIO_STATE_DIR: state };
 
-  const env = { ...process.env, LEAF_STATE_DIR: state };
-  const server = spawn(process.execPath, [LEAF, workspace.ws, "--port", "0", "--quiet"], {
-    env,
-    stdio: ["ignore", "ignore", "pipe"],
+  const server = spawn(process.execPath, [FOLIO, folder.root, "--port", "0", "--quiet", "--no-open"], {
+    env, stdio: ["ignore", "ignore", "pipe"],
   });
   t.after(() => server.kill("SIGKILL"));
 
@@ -48,65 +47,46 @@ test("leaf list and leaf kill see a running server", async (t) => {
     const servers = await listServers(env);
     return servers.length ? servers : null;
   });
-  assert.equal(entry.mode, "context");
-  assert.equal(entry.root, workspace.ws);
+  assert.equal(entry.root, folder.root);
+  assert.match(entry.url, /^http:\/\/127\.0\.0\.1:\d+$/);
 
-  const listed = await run(["list", "--json"], env);
+  const page = await fetch(`${entry.url}/api/model`);
+  assert.equal(page.status, 200);
+
+  const listed = await run(["list", "--json"], env, folder.root);
   assert.equal(listed.code, 0);
   assert.deepEqual(JSON.parse(listed.stdout), [entry]);
 
   const exited = once(server, "exit");
-  const killed = await run(["kill", String(entry.pid)], env);
+  const killed = await run(["kill", String(entry.pid)], env, folder.root);
   assert.equal(killed.code, 0);
   assert.match(killed.stdout, new RegExp(`stopped ${entry.pid}`));
   await exited;
   assert.deepEqual(await listServers(env), []);
 });
 
-test("leaf starts, reports, and refreshes a Lessons server", { timeout: 8000 }, async (t) => {
-  const cancel = new AbortController();
-  let env;
-  let launcher;
-  t.after(async () => {
-    cancel.abort();
-    if (env) for (const entry of await listServers(env)) await stopServer(entry, { env });
-    launcher?.kill();
-  });
-  const fixture = await makeLessons(t);
-  env = { ...process.env, LEAF_STATE_DIR: path.join(fixture.root, "state") };
-  await fixture.put("python/intro/intro.md");
-  await fixture.roadmap("python", [lesson("intro")]);
-  launcher = spawn(process.execPath, [LEAF, ".lessons", "--port", "0", "--no-open"], {
-    cwd: fixture.root, env, stdio: ["ignore", "pipe", "pipe"],
-  });
-  let output = "";
-  let stderr = "";
-  launcher.stdout.setEncoding("utf8");
-  launcher.stderr.setEncoding("utf8");
-  launcher.stdout.on("data", (chunk) => { output += chunk; });
-  launcher.stderr.on("data", (chunk) => { stderr += chunk; });
+test("folio --check prints counts and diagnostics and fails only on errors", async (t) => {
+  const folder = await makeFolder();
+  t.after(folder.cleanup);
+  const check = (cwd, ...args) => run(["--check", ...args], process.env, cwd);
 
-  const [entry] = await waitFor(async () => {
-    const servers = await listServers(env);
-    return servers.length ? servers : null;
-  });
-  assert.equal(entry.mode, "lessons");
-  assert.equal(await realpath(entry.root), await realpath(fixture.lessonsRoot));
-  assert.equal(new URL(entry.url).hash, "");
-  await waitFor(() => output.includes("1 topic · 1 lesson"));
-  assert.match(output, /○ python\/intro\/intro\.md/);
+  const clean = await check(folder.root, ".");
+  assert.equal(clean.code, 0);
+  assert.match(clean.stdout, /Issues\s+Issues \(issues\): 1 issue/);
+  assert.match(clean.stdout, /diagnostics:|no diagnostics/);
 
-  const base = new URL(entry.url).origin;
-  const events = await fetch(`${base}/api/events`, { signal: cancel.signal });
-  const reader = events.body.getReader();
-  const decoder = new TextDecoder();
-  assert.match(decoder.decode((await reader.read()).value), /"type":"ready"/);
-  await fixture.roadmap("python", [lesson("intro", "done")]);
-  if (/watch recursively is unavailable/.test(stderr)) {
-    t.diagnostic("recursive fs.watch is not supported by this Node/platform");
-  } else {
-    assert.match(decoder.decode((await reader.read()).value), /"type":"change"/);
-  }
-  const tree = await (await fetch(`${base}/api/tree`)).json();
-  assert.equal(tree.topics[0].lessons[0].status, "done");
+  await folder.put("learn/roadmap.json", JSON.stringify({
+    units: [{ slug: "a", status: "surprise" }, { slug: "b", status: "planned", requires: ["ghost"] }],
+  }));
+  const warned = await check(folder.root, ".");
+  assert.equal(warned.code, 1, "a missing prerequisite is an error");
+  assert.match(warned.stdout, /error\s+learn\/roadmap\.json: b: requires "ghost"/);
+  assert.match(warned.stdout, /warn\s+learn\/roadmap\.json: units\[0\] \(a\): unknown status/);
+});
+
+test("folio --check fails with a readable message for a missing path", async (t) => {
+  const folder = await makeFolder();
+  t.after(folder.cleanup);
+  const result = await run(["--check", "nope"], process.env, folder.root);
+  assert.equal(result.code, 1);
 });
