@@ -1,5 +1,5 @@
 /* HTTP routes for reads, live events, and static assets. */
-import { readNav } from "../lib/config/navigation.mjs";
+import { parseFrontMatter } from "../core/frontmatter.mjs";
 import { attachEventStream } from "./events.mjs";
 import { serveStatic } from "./static.mjs";
 
@@ -8,8 +8,8 @@ function json(res, code, body) {
   res.end(JSON.stringify(body));
 }
 
-export function createRequestHandler({ policy, publicDir, clients, getNav = readNav }) {
-  const { scan, doc: read, asset: readAsset, nav } = policy;
+export function createRequestHandler({ source, publicDir, clients }) {
+  const { scan, doc: read, asset: readAsset } = source;
 
   return async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
@@ -33,10 +33,9 @@ export function createRequestHandler({ policy, publicDir, clients, getNav = read
       return;
     }
 
-    if (route === "/api/tree") {
+    if (route === "/api/model") {
       try {
-        const tree = await scan();
-        return json(res, 200, nav ? { ...tree, nav: await getNav() } : tree);
+        return json(res, 200, await scan());
       } catch (err) {
         return json(res, 500, { ok: false, error: String(err?.message || err) });
       }
@@ -53,7 +52,8 @@ export function createRequestHandler({ policy, publicDir, clients, getNav = read
         res.writeHead(200, { "content-type": "text/markdown; charset=utf-8", "cache-control": "no-store" });
         return res.end(doc.md);
       }
-      return json(res, 200, { path: doc.path || rel, md: doc.md, mtime: doc.mtime });
+      const { data, body } = parseFrontMatter(doc.md);
+      return json(res, 200, { path: doc.path || rel, md: body, meta: data, mtime: doc.mtime });
     }
 
     if (route === "/api/asset") {

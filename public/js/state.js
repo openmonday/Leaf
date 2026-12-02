@@ -1,13 +1,8 @@
-/* Mutable page state and its active content mode. */
-
+/* Mutable page state. Views read it; only app.js, live.js, and the router write it. */
 export const S = {
-  tab: "issues",
-  tree: null,
-  doc: null,
-  mdError: null,
-  justDone: new Set(),
-  graphSig: "",
+  model: null,
+  route: { name: "overview" },
+  doc: null,          // { path, md, meta, mtime, error? } for the open document
+  railOpen: true,
+  justDone: new Set(), // "view/node" keys that finished on the last refresh
 };
-
-export const docsMode = () => S.tree?.mode === "docs";
-export const lessonsMode = () => S.tree?.mode === "lessons";

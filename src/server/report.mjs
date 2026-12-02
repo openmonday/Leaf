@@ -3,29 +3,27 @@
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const natural = (a, b) => collator.compare(a, b);
 
-export function report(tree) {
-  const issues = tree.issues.length;
-  const done = tree.issues.filter((issue) => issue.status === "done").length;
-  const errors = tree.diagnostics.filter((d) => d.severity === "error").length;
-  return { issues, done, moduleFiles: tree.map.moduleFiles.length, errors, diagnostics: tree.diagnostics.length };
+const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+export function report(model) {
+  const errors = model.diagnostics.filter((d) => d.severity === "error").length;
+  return { errors, diagnostics: model.diagnostics.length };
 }
 
-/** The one-line startup and --check summary for docs mode. */
-export function reportDocs(tree) {
-  const sections = tree.sections.length;
-  const docs = tree.sections.reduce((n, s) => n + s.count, 0);
-  const errors = tree.diagnostics.filter((d) => d.severity === "error").length;
-  return { sections, docs, errors, diagnostics: tree.diagnostics.length };
-}
-
-export function reportLessons(tree) {
-  const progress = tree.topics.reduce((sum, { progress }) => ({
-    lessons: sum.lessons + progress.total,
-    done: sum.done + progress.done,
-    skipped: sum.skipped + progress.skipped,
-  }), { lessons: 0, done: 0, skipped: 0 });
-  const errors = tree.diagnostics.filter((d) => d.severity === "error").length;
-  return { topics: tree.topics.length, docs: tree.files.length, ...progress, errors, diagnostics: tree.diagnostics.length };
+/** One line per view, plus the document count. */
+export function summaryLines(model) {
+  const lines = [count(model.docCount, "document")];
+  for (const view of model.views) {
+    const [one, many] = view.noun || ["item", "items"];
+    const { total, done, counts } = view.summary;
+    const parts = [count(total, one, many)];
+    if (view.nodes.some((n) => ["done", "ready", "waiting"].includes(n.state))) {
+      parts.push(`${done} done`);
+      if (counts.ready) parts.push(`${counts.ready} ready`);
+    }
+    lines.push(`${view.lensLabel.padEnd(8)} ${view.title} (${view.path || "."}): ${parts.join(" · ")}`);
+  }
+  return lines;
 }
 
 function walkDocs(nodes, out) {
@@ -35,35 +33,21 @@ function walkDocs(nodes, out) {
   }
 }
 
-function docsPaths(tree) {
-  const paths = [];
-  for (const section of tree.sections || []) walkDocs(section.tree, paths);
-  return paths;
-}
-
-function contextPaths(tree) {
-  const paths = [];
-  walkDocs(tree.files?.children, paths);
-  return paths;
-}
-
 function decodeSegment(value) {
   try { return decodeURIComponent(value); } catch { return value; }
 }
 
 function openedDocument(hash) {
-  const match = String(hash || "").split("?")[0].match(/^#\/docs\/(.+)$/);
+  const match = String(hash || "").split("?")[0].match(/^#\/doc\/(.+)$/);
   return match ? match[1].split("/").map(decodeSegment).join("/") : null;
 }
 
 /** Every Markdown file the scanner found, with the currently opened one marked. */
-export function detectedFiles(tree, hash = "") {
-  const paths = tree.mode === "lessons" ? tree.files.map(({ path }) => path)
-    : tree.mode === "docs" ? docsPaths(tree) : contextPaths(tree);
-  const opened = tree.mode === "docs" ? openedDocument(hash) : null;
-  return [...new Set(paths)]
-    .sort(natural)
-    .map((path) => ({ path, opened: path === opened }));
+export function detectedFiles(model, hash = "") {
+  const paths = [];
+  walkDocs(model.tree, paths);
+  const opened = openedDocument(hash);
+  return [...new Set(paths)].sort(natural).map((path) => ({ path, opened: path === opened }));
 }
 
 function style(stream = process.stdout) {
@@ -71,24 +55,18 @@ function style(stream = process.stdout) {
     ? process.env.FORCE_COLOR !== "0"
     : !process.env.NO_COLOR && Boolean(stream.isTTY) && process.env.TERM !== "dumb";
   const wrap = (code, close) => (text) => (enabled ? `\u001b[${code}m${text}\u001b[${close}m` : String(text));
-  return {
-    bold: wrap(1, 22),
-    dim: wrap(2, 22),
-    green: wrap(32, 39),
-  };
+  return { bold: wrap(1, 22), dim: wrap(2, 22), green: wrap(32, 39) };
 }
 
 /** The startup file list. Kept plain when stdout is not a terminal. */
-export function formatFileList(tree, hash = "", stream = process.stdout) {
-  const files = detectedFiles(tree, hash);
+export function formatFileList(model, hash = "", stream = process.stdout) {
+  const files = detectedFiles(model, hash);
   const s = style(stream);
   const lines = [`${s.bold("Files")} ${s.dim(`(${files.length} detected)`)}`];
-
   if (!files.length) {
     lines.push(`  ${s.dim("(none)")}`);
     return lines.join("\n");
   }
-
   for (const file of files) {
     lines.push(file.opened
       ? `  ${s.green("●")} ${s.bold(file.path)}  ${s.green("opened")}`

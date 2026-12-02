@@ -1,22 +1,26 @@
-import { SECTIONS } from "../lib/config/navigation.mjs";
+import { BRAND } from "../brand.mjs";
 
-const HELP = `Usage:
-  leaf [open] [path] [options]
-  leaf list [--json]
-  leaf kill (--all | <pid>...) [--force]
-  leaf config [command]
-  leaf help [command]
+const n = BRAND.name;
 
-Open a Markdown file or folder in the live page (default: current folder).
-Only folders named exactly .context or .lessons open a special view. All other
-folders and Markdown files open as libraries, even inside those folders.
-With a file, the browser opens that document.
+const HELP = `${n} — ${BRAND.tagline}
+
+Usage:
+  ${n} [open] [path] [options]
+  ${n} list [--json]
+  ${n} kill (--all | <pid>...) [--force]
+  ${n} help [command]
+
+Open a folder (default: the current one) or a Markdown file in a live page.
+Every folder is a Markdown library. On top of that, ${n} recognizes plans
+(JSON lists of units), issues (spec.md with Status/Blocked by), and modules
+(interface.md) by what the files contain, wherever they live and whatever the
+folders are called, and adds a view for each. With a file, the browser opens
+that document.
 
 Commands:
   open [path]        Open a path (the default command)
-  list               List running leaf servers
-  kill               Stop running leaf servers by PID
-  config             Show or change workspace settings
+  list               List running ${n} servers
+  kill               Stop running ${n} servers by PID
   help [command]     Show this help, or help for one command
 
 Open options:
@@ -31,55 +35,33 @@ Open options:
 A command name is always a command. To open a folder with the same name, use
 the open command or the option terminator:
 
-  leaf open list
-  leaf -- list
-
-Settings (workspace tabs; global, stored once per user; reload open pages to apply):
-Overview is always the first workspace tab. These settings apply to
-glossary, map, and issues.
-  leaf config                    show current settings
-  leaf config order <id...>      reorder the top tabs
-  leaf config default <id>       tab to open when no document is given
-  leaf config hide <id>          hide a top tab
-  leaf config unhide <id>        show a hidden tab
-  leaf config reset              restore the defaults
-
-  Sections: ${SECTIONS.join(", ")}`;
+  ${n} open list
+  ${n} -- list`;
 
 const COMMAND_HELP = {
   open: HELP,
   list: `Usage:
-  leaf list [--json]
+  ${n} list [--json]
 
-List every running leaf server owned by the current user.
+List every running ${n} server owned by the current user.
 
 Options:
   --json         Print machine-readable JSON
   -h, --help     Show this help`,
   kill: `Usage:
-  leaf kill (--all | <pid>...) [--force]
+  ${n} kill (--all | <pid>...) [--force]
 
-Stop running leaf servers. Pass one or more PIDs from \`leaf list\`, or use
+Stop running ${n} servers. Pass one or more PIDs from \`${n} list\`, or use
 --all to stop every server. SIGTERM is sent by default.
 
 Options:
-  --all          Stop every running leaf server
+  --all          Stop every running ${n} server
   --force        Send SIGKILL instead of SIGTERM
   -h, --help     Show this help`,
-  config: `Usage:
-  leaf config                    show current settings
-  leaf config order <id...>      reorder the top tabs
-  leaf config default <id>       tab to open when no document is given
-  leaf config hide <id>          hide a top tab
-  leaf config unhide <id>        show a hidden tab
-  leaf config reset              restore the defaults
-
-Overview is always the first workspace tab.
-Sections: ${SECTIONS.join(", ")}`,
   help: `Usage:
-  leaf help [command]
+  ${n} help [command]
 
-Show general help, or help for one command: open, list, kill, or config.`,
+Show general help, or help for one command: open, list, or kill.`,
 };
 
 export function printHelp(topic) {

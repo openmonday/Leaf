@@ -1,7 +1,8 @@
-/* Command-line grammar for the leaf CLI.
+import { BRAND } from "../brand.mjs";
+/* Command-line grammar for the CLI.
  *
- * Grammar: `leaf <command> [arguments] [options]`. `open` is the default
- * command, so `leaf path` and `leaf open path` mean the same thing. The first
+ * Grammar: `<name> <command> [arguments] [options]`. `open` is the default
+ * command, so `<name> path` and `<name> open path` mean the same thing. The first
  * positional token is a command only when it is not escaped by `--`; this is
  * how a path literally named `list` or `kill` stays reachable.
  */
@@ -19,13 +20,12 @@ const BOOLEAN_OPTIONS = new Map([
   ["help", ["help", true]],
 ]);
 
-export const COMMANDS = new Set(["open", "list", "kill", "config", "help"]);
+export const COMMANDS = new Set(["open", "list", "kill", "help"]);
 
 const ALLOWED_OPTIONS = {
   open: new Set(["port", "host", "open", "quiet", "check", "help"]),
   list: new Set(["json", "help"]),
   kill: new Set(["all", "force", "help"]),
-  config: new Set(["help"]),
   help: new Set(["help"]),
 };
 
@@ -100,7 +100,7 @@ export function validateOptions(command, options) {
   for (const key of Object.keys(options)) {
     if (!allowed.has(key)) {
       const label = OPTION_LABELS[key] || `--${key}`;
-      throw new Error(`${label} is not valid for "leaf ${command}"`);
+      throw new Error(`${label} is not valid for "${BRAND.name} ${command}"`);
     }
   }
 }

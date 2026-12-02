@@ -1,36 +1,10 @@
-/* Live status, toasts, SSE-driven refreshes, and scroll-preserving reloads. */
-
-import { S, docsMode, lessonsMode } from "./state.js";
-import { entryForPath, overviewEntryForPath } from "./routing/entries.js";
-import { treeSignature } from "./tree-signature.js";
-import { defaultEntry, hashForEntry, readHash } from "./routing/hash.js";
+/* Server-sent change events, toasts, and "this just finished" detection. */
+import { S } from "./state.js";
 import { el } from "./dom.js";
-import { actions } from "./actions.js";
-import { live } from "./refs.js";
-
-function setLive(state) {
-  live.dataset.state = state;
-  const target = lessonsMode() ? ".lessons" : S.tree?.mode === "docs" ? "docs" : ".context";
-  live.title = state === "up"
-    ? `Live: watching ${target}. Changes made by you or an agent appear here on their own.`
-    : state === "stale"
-      ? "Reconnecting to the local leaf server."
-      : "Offline: the local leaf server is not reachable. Restart it with leaf <path>.";
-  const label = live.querySelector("span");
-  if (label) label.textContent = state === "up" ? "Live" : state === "stale" ? "Reconnecting" : "Offline";
-}
-
-let flashTimer = null;
-function flashLive() {
-  live.classList.remove("is-tick");
-  void live.offsetWidth; // restart the animation
-  live.classList.add("is-tick");
-  clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => live.classList.remove("is-tick"), 1400);
-}
+import { flashLive, setLiveState } from "./ui/topbar.js";
 
 let toastTimer = null;
-function toast(text) {
+export function toast(text) {
   let node = document.querySelector(".toast");
   if (!node) {
     node = el("div", { class: "toast", role: "status", "aria-live": "polite" });
@@ -39,64 +13,40 @@ function toast(text) {
   node.textContent = text;
   node.classList.add("is-on");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => node.classList.remove("is-on"), 3200);
+  toastTimer = setTimeout(() => node.classList.remove("is-on"), 3600);
 }
 
-let refreshTimer = null;
-function scheduleRefresh() {
-  clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(async () => {
-    const before = treeSignature(S.tree);
-    if (!(await actions.refreshTree())) return;
-    const changed = before !== treeSignature(S.tree);
+const stateMap = (model) => {
+  const map = new Map();
+  for (const view of model?.views || []) for (const n of view.nodes) map.set(`${view.id}#${n.id}`, { state: n.state, title: n.title, view: view.title });
+  return map;
+};
 
-    if (lessonsMode()) {
-      const entry = readHash().entry;
-      const sameView = S.doc?.kind === entry.kind && S.doc.path === entry.path
-        && S.doc.topic?.slug === entry.topic?.slug;
-      await actions.loadEntry(entry, {
-        silent: location.hash === hashForEntry(entry),
-        keepScroll: sameView,
-        force: changed,
-      });
-      return;
-    }
-
-    if (S.doc?.kind === "issues-overview") {
-      if (changed) await actions.render();
-      return;
-    }
-
-    if (!S.doc) {
-      const entry = readHash()?.entry || defaultEntry();
-      if (entry) await actions.loadEntry(entry, { silent: true });
-      else await actions.render();
-      return;
-    }
-    const entry = S.doc.issue ? readHash(hashForEntry(S.doc)).entry
-      : !docsMode() && S.doc.tab === "overview" ? overviewEntryForPath(S.doc.path) : entryForPath(S.doc.path);
-    if (!entry || entry.kind === "issues-overview") {
-      // Replace a deleted document's hash with the section landing.
-      await actions.loadEntry(entry || defaultEntry());
-      return;
-    }
-    await actions.loadEntry(entry, { silent: true, keepScroll: true, force: changed || S.justDone.size > 0 });
-  }, 120);
+/** Nodes that were not done before and are now: celebrate them. */
+export function announceFinished(prev, next) {
+  if (!prev) return;
+  const before = stateMap(prev);
+  const finished = [];
+  for (const [key, now] of stateMap(next)) {
+    const was = before.get(key);
+    if (was && was.state !== "done" && now.state === "done") finished.push({ key, ...now });
+  }
+  if (!finished.length) return;
+  S.justDone = new Set(finished.map((f) => f.key));
+  setTimeout(() => S.justDone.clear(), 2800);
+  toast(finished.length === 1 ? `Done · ${finished[0].title}` : `${finished.length} done · ${finished.map((f) => f.title).join(", ")}`);
 }
 
-function connectEvents() {
+export function connectEvents(onChange) {
   const es = new EventSource("/api/events");
-  es.onopen = () => setLive("up");
-  es.onerror = () => setLive("stale");
+  es.onopen = () => setLiveState("up");
+  es.onerror = () => setLiveState("stale");
   es.onmessage = (ev) => {
     try {
-      const msg = JSON.parse(ev.data);
-      if (msg.type === "change") {
-        flashLive();
-        scheduleRefresh();
-      }
+      if (JSON.parse(ev.data).type === "change") { flashLive(); onChange(); }
     } catch { /* ignore malformed events */ }
   };
+  return es;
 }
 
-export { setLive, toast, scheduleRefresh, connectEvents };
+export { setLiveState };

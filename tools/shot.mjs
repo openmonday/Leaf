@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Screenshot a running leaf page with headless Chromium over CDP.
+/* Screenshot a running folio page with headless Chromium over CDP.
  *
  * Chrome's own `--screenshot` flag never settles on this page because the page
  * holds an SSE connection open, so we drive Chromium through the DevTools
@@ -38,7 +38,7 @@ function findChrome() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), "leaf-shot-"));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), "folio-shot-"));
 const chrome = spawn(findChrome(), [
   "--remote-debugging-port=0",
   `--user-data-dir=${profile}`,
@@ -74,6 +74,10 @@ let id = 0;
 const pending = new Map();
 ws.addEventListener("message", (ev) => {
   const msg = JSON.parse(ev.data);
+  if (msg.method === "Runtime.exceptionThrown") console.error("page error:", msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
+  if (msg.method === "Runtime.consoleAPICalled" && ["error", "warning"].includes(msg.params.type)) {
+    console.error(`console.${msg.params.type}:`, msg.params.args.map((a) => a.value ?? a.description).join(" "));
+  }
   if (msg.id && pending.has(msg.id)) {
     pending.get(msg.id)(msg);
     pending.delete(msg.id);
@@ -87,6 +91,13 @@ const send = (method, params = {}) => new Promise((resolve) => {
 });
 
 await send("Page.enable");
+await send("Runtime.enable");
+if (process.env.THEME) {
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("folio.theme", ${JSON.stringify(process.env.THEME)})` });
+}
+if (process.env.EVAL) {
+  globalThis.__after = process.env.EVAL;
+}
 await send("Emulation.setDeviceMetricsOverride", {
   width: Number(width),
   height: Number(height),
@@ -95,6 +106,11 @@ await send("Emulation.setDeviceMetricsOverride", {
 });
 await send("Page.navigate", { url });
 await sleep(Number(waitMs));
+if (process.env.EVAL) {
+  const r = await send("Runtime.evaluate", { expression: process.env.EVAL, awaitPromise: true });
+  if (r.result?.exceptionDetails) console.error("EVAL failed:", JSON.stringify(r.result.exceptionDetails.exception?.description));
+  await sleep(700);
+}
 const shot = await send("Page.captureScreenshot", { format: "png" });
 if (!shot.result?.data) {
   console.error("capture failed", JSON.stringify(shot.error || shot));

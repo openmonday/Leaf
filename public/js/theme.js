@@ -1,83 +1,41 @@
-/* Theme modes: auto (follow the operating system), light, and dark.
- *
- * The head script applies the saved mode before CSS paints. This module keeps
- * the page in sync with live system changes, the button, and other tabs. */
+/* Theme modes: auto (follow the system), light, and dark, cycled by one button. */
+import { icon } from "./dom.js";
+import { storage, store } from "./util.js";
 
-import { themeToggle } from "./refs.js";
-
-const KEY = "leaf.theme";
-const MODES = new Set(["system", "light", "dark"]);
+const KEY = "folio.theme";
+const MODES = ["system", "light", "dark"];
 const root = document.documentElement;
 const media = window.matchMedia?.("(prefers-color-scheme: dark)") || null;
+const ICON = { system: "system", light: "sun", dark: "moon" };
+const LABEL = { system: "Auto (follows system)", light: "Light", dark: "Dark" };
 
 let mode = "system";
+let button = null;
 
-const systemTheme = () => (media?.matches ? "dark" : "light");
-const resolve = (m) => (m === "system" ? systemTheme() : m);
+const resolve = (m) => (m === "system" ? (media?.matches ? "dark" : "light") : m);
 
-function storedMode() {
-  try { return localStorage.getItem(KEY); } catch { return null; }
-}
-
-/* From auto, flip to the opposite of the system theme; then show the explicit
- * matching theme; then return to auto. Every early click visibly changes the
- * page, and all three modes are reachable from either system setting. */
-function nextMode() {
-  const system = systemTheme();
-  const opposite = system === "dark" ? "light" : "dark";
-  if (mode === "system") return opposite;
-  if (mode === opposite) return system;
-  return "system";
-}
-
-function label() {
-  const theme = root.dataset.theme === "dark" ? "dark" : "light";
-  const next = nextMode();
-  const target = next === "system" ? "auto (follow system)" : next;
-  const current = mode === "system" ? `auto — currently ${theme}` : mode;
-  return `Theme: ${current}. Switch to ${target}.`;
-}
-
-function apply(next, { persist = true } = {}) {
-  mode = MODES.has(next) ? next : "system";
+function paint() {
   const theme = resolve(mode);
-
   root.dataset.theme = theme;
   root.dataset.themeMode = mode;
   root.style.colorScheme = theme;
-
-  // Keep in sync with --paper in styles/base.css.
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = theme === "dark" ? "#1b1a17" : "#faf9f5";
-
-  if (themeToggle) {
-    themeToggle.dataset.mode = mode;
-    const text = label();
-    themeToggle.title = text;
-    themeToggle.setAttribute("aria-label", text);
-  }
-
-  if (persist) {
-    try { localStorage.setItem(KEY, mode); } catch { /* private mode */ }
-  }
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#1b1a17" : "#faf9f5");
+  if (!button) return;
+  const next = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
+  button.replaceChildren(icon(ICON[mode], 16));
+  button.title = `Theme: ${LABEL[mode]} — click for ${LABEL[next].toLowerCase()}`;
+  button.setAttribute("aria-label", button.title);
 }
 
-function onSystemChange() {
-  if (mode === "system") apply("system", { persist: false });
-}
-
-function initTheme() {
-  const initial = root.dataset.themeMode || storedMode() || "system";
-  apply(initial, { persist: false });
-
-  themeToggle?.addEventListener("click", () => apply(nextMode()));
-
-  if (media?.addEventListener) media.addEventListener("change", onSystemChange);
-  else media?.addListener?.(onSystemChange);
-
-  window.addEventListener("storage", (ev) => {
-    if (ev.key === KEY || ev.key === null) apply(ev.newValue || "system", { persist: false });
+export function initTheme(btn) {
+  button = btn;
+  const saved = storage(KEY);
+  mode = MODES.includes(saved) ? saved : "system";
+  paint();
+  btn.addEventListener("click", () => {
+    mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
+    store(KEY, mode);
+    paint();
   });
+  media?.addEventListener?.("change", () => { if (mode === "system") paint(); });
 }
-
-export { initTheme };

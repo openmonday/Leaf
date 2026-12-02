@@ -1,9 +1,6 @@
-/* Read-only JSON requests to the local leaf server. */
-
-async function api(path) {
+/* Read-only JSON requests to the local server. */
+export async function api(path) {
   const res = await fetch(path, { cache: "no-store" });
   if (!res.ok) throw new Error(`${res.status} ${path}`);
   return res.json();
 }
-
-export { api };

@@ -1,0 +1,132 @@
+/* Design tokens: warm paper, ink, and one clay accent. Hairlines, no shadows. */
+:root {
+  --bg: #faf9f5;
+  --surface: #faf9f5;
+  --raised: #fffefb;
+  --sunken: #f3f1ea;
+  --hover: #efede5;
+  --ink: #141413;
+  --ink-2: #3d3d3a;
+  --faint: #6b6a64;
+  --muted: #b0aea5;
+  --line: #e8e6dc;
+  --line-2: #d4d1c5;
+
+  --accent: #d97757;
+  --accent-ink: #a9532f;
+  --accent-wash: #f6e7df;
+  --accent-line: #ecc3b0;
+
+  --s-done: #788c5d;
+  --s-active: #c6613f;
+  --s-ready: #3d3d3a;
+  --s-waiting: #8a8880;
+  --s-skipped: #b0aea5;
+  --s-unknown: #b4452f;
+  --s-breach: #b4452f;
+
+  --wash-done: #eef1e6;
+  --wash-active: #f8ebe4;
+  --wash-ready: #f3f1ea;
+  --wash-waiting: #f3f1ea;
+  --wash-unknown: #f8e6e0;
+
+  --warn: #a9622b;
+  --warn-wash: #f8ebd9;
+  --bad: #b4452f;
+  --bad-wash: #f8e6e0;
+  --good: #5f7148;
+  --good-wash: #eef1e6;
+
+  --edge: #a9a69c;
+  --edge-done: #d9d6ca;
+
+  --syntax-comment: #8a877e;
+  --syntax-keyword: #a9532f;
+  --syntax-string: #5f7148;
+  --syntax-number: #4f7398;
+  --syntax-title: #141413;
+  --syntax-attrs: #8a5a2b;
+  --syntax-meta: #6b6a64;
+  --syntax-deletion: #a9532f;
+  --syntax-addition: #5f7148;
+
+  --shadow-1: none;
+  --shadow-2: 0 4px 20px rgba(20, 20, 19, 0.06);
+  --shadow-3: 0 20px 56px rgba(20, 20, 19, 0.16), 0 2px 8px rgba(20, 20, 19, 0.06);
+  --scrim: rgba(20, 20, 19, 0.28);
+
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Songti SC", "Noto Serif SC", Georgia, ui-serif, serif;
+  --sans-text: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --sans-display: var(--serif);
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --r-sm: 5px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --topbar: 48px;
+  --rail: 280px;
+  --measure: 700px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  color-scheme: light;
+}
+
+/* Warm charcoal counterpart. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1b1a17;
+  --surface: #1b1a17;
+  --raised: #211f1b;
+  --sunken: #23221d;
+  --hover: #2a2823;
+  --ink: #e9e6df;
+  --ink-2: #c7c4b8;
+  --faint: #9a978c;
+  --muted: #6f6c63;
+  --line: #34322c;
+  --line-2: #4b4841;
+
+  --accent: #e08b6b;
+  --accent-ink: #e3a084;
+  --accent-wash: #3a2922;
+  --accent-line: #6d4a3d;
+
+  --s-done: #9ab17c;
+  --s-active: #ed9a78;
+  --s-ready: #c7c4b8;
+  --s-waiting: #8f8c82;
+  --s-skipped: #6f6c63;
+  --s-unknown: #f08a74;
+  --s-breach: #f08a74;
+
+  --wash-done: #22281d;
+  --wash-active: #30231d;
+  --wash-ready: #23221d;
+  --wash-waiting: #1f1e1a;
+  --wash-unknown: #33211c;
+
+  --warn: #e3a672;
+  --warn-wash: #302518;
+  --bad: #f08a74;
+  --bad-wash: #33211c;
+  --good: #b3c797;
+  --good-wash: #22281d;
+
+  --edge: #57544b;
+  --edge-done: #3a3832;
+
+  --syntax-comment: #918e84;
+  --syntax-keyword: #e3a084;
+  --syntax-string: #b3c797;
+  --syntax-number: #a8c8ec;
+  --syntax-title: #f1efe7;
+  --syntax-attrs: #dbb276;
+  --syntax-meta: #b0aea5;
+  --syntax-deletion: #e3a084;
+  --syntax-addition: #b3c797;
+
+  --shadow-2: 0 4px 20px rgba(0, 0, 0, 0.35);
+  --shadow-3: 0 20px 56px rgba(0, 0, 0, 0.6);
+  --scrim: rgba(0, 0, 0, 0.55);
+}

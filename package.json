@@ -1,19 +1,19 @@
 {
-  "name": "leaf",
+  "name": "folio",
   "version": "0.1.0",
   "private": true,
-  "description": "A live, read-only viewer for .context workspaces, .lessons collections, and Markdown libraries.",
+  "description": "A live, read-only lens over folders of Markdown, plans, issues, and module maps.",
   "type": "module",
   "bin": {
-    "leaf": "./src/leaf.mjs"
+    "folio": "./src/folio.mjs"
   },
   "engines": {
     "node": ">=18"
   },
   "scripts": {
-    "start": "node src/leaf.mjs .context",
-    "serve": "node src/leaf.mjs",
-    "check": "node src/leaf.mjs --check .context",
+    "start": "node src/folio.mjs .",
+    "serve": "node src/folio.mjs",
+    "check": "node src/folio.mjs --check .",
     "test": "node --test test/*.test.mjs"
   }
 }

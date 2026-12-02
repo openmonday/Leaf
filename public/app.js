@@ -1,79 +1,161 @@
-/* leaf page client entry.
- *
- * The UI is split into focused modules under `js/`. This file wires the shared
- * action registry and starts the page; all reads go through the
- * same API and hash routes as before. */
-import { actions } from "./js/actions.js";
-import { S, docsMode, lessonsMode } from "./js/state.js";
-import { defaultDocsEntry, docsSections } from "./js/routing/entries.js";
-import { configuredDefault, tabDefs } from "./js/tabs.js";
-import { connectEvents } from "./js/live.js";
-import { defaultEntry, entryForTab, readHash, writeHash } from "./js/routing/hash.js";
-import { loadEntry, open } from "./js/navigation.js";
-import { refreshTree } from "./js/data.js";
-import { render, renderTabs } from "./js/render.js";
-import { renderGraph } from "./js/graph/index.js";
-import { initPanel, initRailSplit, showArticle } from "./js/panel.js";
-import { initTheme } from "./js/theme.js";
-import { tabs } from "./js/refs.js";
+/* Browser entry: load the model, route, render, and follow live changes. */
+import { S } from "./js/state.js";
+import { api } from "./js/api.js";
+import { announceFinished, connectEvents, setLiveState } from "./js/live.js";
+import { go, href, parseHash } from "./js/router.js";
+import { lensGroups, viewFor, viewsOfLens } from "./js/model.js";
+import { renderArticle } from "./js/article/index.js";
+import { mountPalette } from "./js/ui/shortcuts.js";
+import { mountRail, renderRail } from "./js/ui/rail.js";
+import { mountTopbar, renderTabs, setBrand } from "./js/ui/topbar.js";
+import { empty } from "./js/ui/components.js";
+import { renderCollection } from "./js/views/collection.js";
+import { renderOverview } from "./js/views/overview.js";
+import { renderViewPage } from "./js/views/view.js";
+import { clamp, debounce, storage, store } from "./js/util.js";
 
-Object.assign(actions, {
-  open,
-  loadEntry,
-  render,
-  renderGraph,
-  refreshTree,
-  showArticle,
-});
+const $ = (id) => document.getElementById(id);
+const main = $("main");
+const page = $("page");
+const viewport = $("viewport");
 
-function bindTabs() {
-  tabs.addEventListener("click", async (ev) => {
-    const b = ev.target.closest?.(".tab");
-    if (!b || !tabs.contains(b)) return;
-    S.tab = b.dataset.tab;
-    const loc = readHash();
-    const atIssuesTab = !docsMode() && !lessonsMode() && S.tab === "issues";
-    const entry = !atIssuesTab && !lessonsMode() && loc?.tab === S.tab && loc.entry
-      || entryForTab(S.tab);
-    await loadEntry(entry, { silent: true });
-    writeHash(entry);
-    renderTabs();
+let renderSeq = 0;
+let sig = "";
+
+/** Turn a parsed route into one that exists in the current model. */
+function resolve(route) {
+  if (route.name === "lens") {
+    const views = viewsOfLens(route.lens);
+    if (!views.length) return { name: "overview" };
+    if (views.length === 1) return { name: "view", lens: route.lens, slug: views[0].slug, node: null, mode: null, redirect: true };
+  }
+  if (route.name === "view" && !viewFor(route.lens, route.slug)) {
+    return viewsOfLens(route.lens).length ? { name: "lens", lens: route.lens } : { name: "overview" };
+  }
+  return route;
+}
+
+async function loadDoc(path) {
+  try {
+    return await api(`/api/doc?path=${encodeURIComponent(path)}`);
+  } catch {
+    return { path, md: "", meta: {}, mtime: 0, error: true };
+  }
+}
+
+async function render({ keepScroll = false, reloadDoc = true } = {}) {
+  const seq = ++renderSeq;
+  let route = resolve(parseHash());
+  if (route.redirect) history.replaceState(null, "", href.view({ lens: route.lens, slug: route.slug }));
+  S.route = route;
+  const top = main.scrollTop;
+  const sameDoc = route.name === "doc" && S.doc?.path === route.path;
+
+  if (route.name === "doc") {
+    if (!sameDoc || reloadDoc) {
+      const next = await loadDoc(route.path);
+      if (seq !== renderSeq) return;
+      S.doc = { ...next, path: route.path };
+    }
+  } else {
+    S.doc = null;
+  }
+
+  renderTabs();
+  renderRail();
+  switch (route.name) {
+    case "doc": await renderArticle(page, main); break;
+    case "view": renderViewPage(page, viewFor(route.lens, route.slug), route); break;
+    case "lens": renderCollection(page, lensGroups().find((g) => g.lens === route.lens)); break;
+    default: renderOverview(page);
+  }
+  if (seq !== renderSeq) return;
+  main.scrollTop = keepScroll ? top : 0;
+  if (!keepScroll) main.focus({ preventScroll: true });
+}
+
+const signature = (m) => JSON.stringify([m.tree, m.views, m.docs, m.pins, m.diagnostics]);
+
+async function refresh() {
+  let next;
+  try {
+    next = await api("/api/model");
+    setLiveState("up");
+  } catch {
+    setLiveState("down");
+    return;
+  }
+  const prev = S.model;
+  const changed = !prev || signature(prev) !== signature(next);
+  S.model = next;
+  announceFinished(prev, next);
+  const route = parseHash();
+  if (changed || route.name === "doc") await render({ keepScroll: true });
+}
+
+function mountRailSplit() {
+  const split = $("rail-split");
+  const range = () => [220, Math.min(560, Math.round(window.innerWidth * 0.45))];
+  const set = (w, persist = true) => {
+    const px = Math.round(clamp(w, ...range()));
+    viewport.style.setProperty("--rail", `${px}px`);
+    split.setAttribute("aria-valuenow", String(px));
+    if (persist) store("folio.rail", String(px));
+  };
+  const saved = Number(storage("folio.rail")) || 0;
+  if (saved) set(saved, false);
+  let drag = null;
+  split.addEventListener("pointerdown", (ev) => {
+    drag = ev.pointerId;
+    split.setPointerCapture(ev.pointerId);
+    document.body.classList.add("is-resizing");
+    ev.preventDefault();
+  });
+  split.addEventListener("pointermove", (ev) => { if (drag === ev.pointerId) set(ev.clientX - viewport.getBoundingClientRect().left); });
+  const end = (ev) => { if (drag !== ev.pointerId) return; drag = null; document.body.classList.remove("is-resizing"); };
+  split.addEventListener("pointerup", end);
+  split.addEventListener("pointercancel", end);
+  split.addEventListener("dblclick", () => set(300));
+  split.addEventListener("keydown", (ev) => {
+    if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+    ev.preventDefault();
+    set((parseFloat(getComputedStyle(viewport).getPropertyValue("--rail")) || 300) + (ev.key === "ArrowRight" ? 16 : -16));
   });
 }
 
-async function boot() {
-  bindTabs();
-  initPanel();
-  initRailSplit();
-  try { await document.fonts?.ready; } catch { /* measure with fallbacks */ }
-  await refreshTree();
-  const loc = readHash();
-  if (loc) S.tab = loc.tab;
-  else if (docsMode()) {
-    const first = defaultDocsEntry();
-    S.tab = first?.tab || docsSections()[0]?.key || "";
-  }
-  else {
-    const preferred = configuredDefault();
-    S.tab = preferred || "overview";
-    const visible = tabDefs().map((tab) => tab.key);
-    if (!visible.includes(S.tab)) S.tab = visible[0] || "overview";
-  }
-  const entry = loc ? (loc.entry || entryForTab(loc.tab)) : defaultEntry();
-  if (!loc && docsMode() && entry) S.tab = entry.tab;
-  await loadEntry(entry, { silent: true });
-  writeHash(entry);
-  connectEvents();
+function toggleRail() {
+  const on = viewport.dataset.rail !== "on";
+  viewport.dataset.rail = on ? "on" : "off";
+  store("folio.rail.open", on ? "1" : "0");
 }
 
-window.addEventListener("hashchange", async () => {
-  const loc = readHash();
-  if (!loc) return;
-  if (lessonsMode() || loc.entry?.kind === "issues-overview") writeHash(loc.entry);
-  S.tab = loc.tab;
-  await loadEntry(loc.entry || entryForTab(loc.tab), { silent: true });
-  renderTabs();
-});
+async function boot() {
+  mountTopbar($("topbar"), { onSearch: () => mountPalette.open(), onToggleRail: toggleRail });
+  mountRail($("rail"));
+  mountRailSplit();
+  const narrow = matchMedia("(max-width: 900px)").matches;
+  const savedOpen = storage("folio.rail.open");
+  viewport.dataset.rail = (savedOpen == null ? !narrow : savedOpen === "1") ? "on" : "off";
+  // On a phone the rail is a drawer: close it after choosing something.
+  $("rail").addEventListener("click", (ev) => { if (narrow && ev.target.closest("a")) viewport.dataset.rail = "off"; });
 
-initTheme();
+  mountPalette.bind({ toggleRail, closeDetail: () => {
+    const r = parseHash();
+    if (r.name === "view" && r.node) go(href.view({ lens: r.lens, slug: r.slug }, null, r.mode));
+  } });
+
+  try { await document.fonts?.ready; } catch { /* measure with fallbacks */ }
+  try {
+    S.model = await api("/api/model");
+  } catch {
+    setLiveState("down");
+    page.replaceChildren(empty("Can’t reach the server", "Restart it from your terminal with folio <path>.", "alert"));
+    return;
+  }
+  setBrand(S.model.app, S.model.root);
+  await render();
+  connectEvents(debounce(refresh, 120));
+}
+
+window.addEventListener("hashchange", () => { if (S.model) render(); });
 boot();

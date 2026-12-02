@@ -9,8 +9,8 @@
  * need, gaps absorb spare width, and row spacing grows with panel height. */
 
 const GR = {
-  minW: 168, maxW: 288, h: 84, padX: 14,
-  rowGapMin: 20, rowGapMax: 64,
+  minW: 176, maxW: 300, h: 96, padX: 14,
+  rowGapMin: 18, rowGapMax: 56,
   colGapMin: 36, colGapMax: 96,
   marginX: 18, marginMin: 6, marginY: 18,
   busPad: 30, busStep: 20,

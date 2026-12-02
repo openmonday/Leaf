@@ -1,159 +1,107 @@
-/* The article: empty states, document headers, and Markdown body. */
+/* A document page: breadcrumb, lens context, title, properties, body, and
+ * previous / next links. */
+import { S } from "../state.js";
+import { el, icon } from "../dom.js";
+import { href } from "../router.js";
+import { contextsFor, siblingsOf } from "../model.js";
+import { empty } from "../ui/components.js";
+import { baseName, dirName, relTime } from "../util.js";
+import { contextCard } from "./context.js";
+import { bindAnchors, renderMarkdown } from "./markdown.js";
+import { buildToc } from "./toc.js";
 
-import { S, lessonsMode } from "../state.js";
-import { ISSUE_DOCUMENTS } from "../context/issues.js";
-import { cmd, el } from "../dom.js";
-import { article } from "../refs.js";
-import { mdToNodes } from "./markdown.js";
-import { issueDocumentEntry } from "../routing/entries.js";
-import { hashForEntry } from "../routing/hash.js";
-import { isLessonsPage } from "../lessons/routes.js";
-import { renderLessonsOverview } from "../lessons/overview.js";
-import { renderLessonTopic } from "../lessons/topic.js";
-import { renderLessonHeader } from "../lessons/header.js";
+let seq = 0;
 
-function emptyArticle() {
-  const page = (title, ...kids) => [el("h1", {}, [title]), el("p", { class: "empty" }, kids)];
-  if (!S.tree || S.tree.ok === false) {
-    return page("Content unavailable", "Leaf couldn't read the selected folder. Check the server output and try again.");
-  }
-  if (S.tree?.mode === "docs") {
-    if (!(S.tree.sections || []).length) {
-      return page("No Markdown documents found", "Put .md files in this folder, or point leaf at another folder with ", cmd("leaf <dir>"), ".");
-    }
-    return page("Nothing to read here", "This section has no Markdown documents.");
-  }
-  if (S.tab === "overview") {
-    return page("No Markdown files yet", "Put Markdown files in ", cmd(".context/"), " or run ", cmd("/setup-context"), " to set up the workspace.");
-  }
-  if (S.tab === "glossary") {
-    return page("No glossary yet", "Run ", cmd("/setup-context"), " to create ", cmd("GLOSSARY.md"), " with the project's domain terms.");
-  }
-  if (S.tab === "map") {
-    return page("No module files yet", "Run ", cmd("/draw-map"), " to describe the committed code under ", cmd("map/"), ".");
-  }
-  return page("Nothing to read here", "Choose an issue document from the navigation.");
+const stem = (p) => baseName(p).replace(/\.(md|markdown)$/i, "");
+
+function readingTime(md) {
+  const cjk = (md.match(/[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]/g) || []).length;
+  const words = (md.replace(/[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]/g, " ").match(/[\p{L}\p{N}']+/gu) || []).length;
+  return Math.max(1, Math.round(words / 220 + cjk / 420));
 }
 
-function issueHeader(doc, heading) {
-  const { issue, kind, path } = doc;
-  const links = Object.entries(ISSUE_DOCUMENTS).flatMap(([other, { label }]) => {
-    if (other === kind) return [];
-    const entry = issueDocumentEntry(issue, other);
-    return entry ? [el("a", { class: "doc-jump", href: hashForEntry(entry) }, [label])] : [];
-  });
-  const crumbs = el("nav", { class: "crumbs", "aria-label": "Issue location" }, [
-    el("a", { class: "crumb-back", href: "#/issues" }, [el("span", { "aria-hidden": "true" }, ["← "]), "Issues"]),
-    el("span", { class: "crumb-here", title: path }, [kind === "spec" ? "Spec" : `${issue.title} · ${doc.title}`]),
-  ]);
-  const title = kind === "spec" ? el("h1", {}, [issue.title]) : heading || el("h1", {}, [doc.title]);
-  return [crumbs, title, ...(links.length ? [el("p", { class: "doc-jumps" }, links)] : [])];
-}
-
-function moduleFileMeta(moduleFile) {
-  const rows = [
-    el("div", { class: "fact" }, [
-      el("dt", {}, ["Type"]),
-      el("dd", {}, [moduleFile.type || "missing"]),
-    ]),
-    el("div", { class: "fact" }, [
-      el("dt", {}, ["Since"]),
-      el("dd", {}, [el("code", {}, [moduleFile.since || "missing"])]),
-    ]),
-  ];
-  const files = moduleFile.files?.length
-    ? el("ul", { class: "module-file-sources" }, moduleFile.files.map((file) => el("li", {}, [el("code", {}, [file])])))
-    : el("p", { class: "empty" }, ["No files listed in the module file front matter."]);
-  return el("section", { class: "module-file-facts", "aria-label": "Module file details" }, [
-    el("dl", { class: "facts" }, rows),
-    el("p", { class: "fact-label" }, ["Files this module file covers"]),
-    files,
+function properties(meta) {
+  const entries = Object.entries(meta || {}).filter(([, v]) => v != null && v !== "");
+  if (!entries.length) return null;
+  return el("details", { class: "props" }, [
+    el("summary", {}, [icon("hash", 13), `Properties · ${entries.length}`]),
+    el("dl", {}, entries.map(([k, v]) => el("div", {}, [
+      el("dt", {}, [k]),
+      el("dd", {}, Array.isArray(v) ? v.map((x) => el("code", {}, [String(x)])) : [String(v)]),
+    ]))),
   ]);
 }
 
-function moduleFileHeader(doc) {
-  return [
-    el("p", { class: "eyebrow eyebrow-doc", title: doc.path }, ["Module file"]),
-    el("h1", {}, [doc.title]),
-    moduleFileMeta(doc.moduleFile),
-  ];
+function crumbs(path) {
+  const dir = dirName(path);
+  const parts = dir ? dir.split("/") : [];
+  return el("nav", { class: "crumbs", "aria-label": "Location" }, [
+    el("a", { href: href.overview() }, [S.model.name]),
+    ...parts.flatMap((p) => [icon("chevron", 12), el("span", {}, [p])]),
+  ]);
 }
 
-function docEyebrow() {
-  if (S.doc.kind === "doc") {
-    return el("p", { class: "eyebrow eyebrow-doc", title: S.doc.path }, [S.doc.section?.title || "Document"]);
-  }
-  if (S.doc.kind === "learner-profile") return el("p", { class: "eyebrow eyebrow-doc", title: S.doc.path }, ["Learner profile"]);
-  if (S.doc.kind === "glossary") return el("p", { class: "eyebrow eyebrow-doc", title: S.doc.path }, ["Glossary"]);
-  return null;
+function pager(path) {
+  const { prev, next } = siblingsOf(path);
+  if (!prev && !next) return null;
+  const link = (d, dir) => d ? el("a", { class: `pager-link is-${dir}`, href: href.doc(d.path), rel: dir }, [
+    el("span", { class: "eyebrow" }, [dir === "prev" ? "Previous" : "Next"]),
+    el("span", { class: "pager-title" }, dir === "prev" ? [icon("arrowLeft", 14), stem(d.path)] : [stem(d.path), icon("arrowRight", 14)]),
+  ]) : el("span");
+  return el("nav", { class: "pager", "aria-label": "Neighbouring documents" }, [link(prev, "prev"), link(next, "next")]);
 }
 
-function articleMarkdown() {
-  let md = S.doc?.md || "";
-  if (lessonsMode() || S.doc?.kind === "module-file" || S.doc?.kind === "doc") {
-    md = md.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
-  }
-  return md;
-}
-
-let articleSeq = 0;
-
-async function renderArticle() {
-  const seq = ++articleSeq;
-  S.mdError = null;
-  article.dataset.kind = S.doc?.kind || "empty";
-
-  if (S.doc?.kind === "issues-overview") {
-    article.replaceChildren();
-    return true;
+export async function renderArticle(host, scroller) {
+  const mine = ++seq;
+  const doc = S.doc;
+  const path = S.route.path;
+  if (!doc || doc.error) {
+    host.replaceChildren(el("div", { class: "page narrow" }, [
+      empty("Can’t open this document", doc?.error ? "It may have moved or been deleted." : "Loading…", "alert"),
+    ]));
+    return;
   }
 
-  if (!S.tree || S.tree.ok === false || !S.doc) {
-    article.textContent = "";
-    article.append(...emptyArticle());
-    return true;
-  }
-
-  if (isLessonsPage(S.doc)) {
-    const page = S.doc.kind === "lesson-topic"
-      ? renderLessonTopic(S.doc.topic)
-      : renderLessonsOverview(S.tree);
-    article.replaceChildren(...page);
-    return true;
-  }
-
-  let nodes;
+  let body;
   try {
-    nodes = await mdToNodes(articleMarkdown(), { basePath: S.doc.path, mode: S.tree?.mode });
+    body = await renderMarkdown(doc.md, { basePath: path });
   } catch (err) {
-    if (seq !== articleSeq) return false;
-    S.mdError = String(err?.message || err);
-    nodes = document.createElement("div");
-    nodes.append(
+    body = el("div", {}, [
       el("p", { class: "parse-error" }, ["This document could not be rendered; showing its source instead."]),
-      el("pre", {}, [el("code", {}, [S.doc.md])])
-    );
+      el("pre", {}, [el("code", {}, [doc.md])]),
+    ]);
+    console.error(err);
   }
+  if (mine !== seq) return;
 
-  if (seq !== articleSeq) return false;
+  // Lift the first H1 into the page title so it sits above the context card's siblings.
+  const h1 = body.querySelector("h1");
+  const title = h1 ? h1.textContent.replace(/#$/, "").trim() : stem(path);
+  if (h1) h1.remove();
 
-  article.textContent = "";
-  const heading = nodes.querySelector("h1");
-  if (heading) heading.remove();
+  const prose = el("div", { class: "prose" });
+  prose.append(...body.childNodes);
+  bindAnchors(prose, scroller);
 
-  if (S.doc.issue) article.append(...issueHeader(S.doc, heading));
-  else if (S.doc.kind === "module-file") article.append(...moduleFileHeader(S.doc));
-  else if (S.doc.kind === "lesson") article.append(...renderLessonHeader(S.doc, heading));
-  else {
-    const eb = docEyebrow();
-    if (eb) article.append(eb);
-    article.append(heading || el("h1", {}, [S.doc.title]));
-  }
+  const contexts = contextsFor(path);
+  const toc = buildToc(prose, scroller);
+  const mins = readingTime(doc.md);
 
-  const body = el("div", { class: "prose" });
-  body.append(...nodes.childNodes);
-  article.append(body);
-  return true;
+  host.replaceChildren(el("div", { class: `article-page${toc ? " has-toc" : ""}` }, [
+    el("article", { class: "article" }, [
+      crumbs(path),
+      ...contexts.map((c) => contextCard(c, path)),
+      el("h1", { class: "doc-title" }, [title]),
+      el("p", { class: "doc-meta" }, [
+        el("span", { title: path }, [icon("file", 13), baseName(path)]),
+        el("span", {}, [icon("clock", 13), `${mins} min read`]),
+        doc.mtime ? el("span", { title: new Date(doc.mtime).toLocaleString() }, [`Updated ${relTime(doc.mtime)}`]) : null,
+      ]),
+      contexts.length ? null : properties(doc.meta),
+      prose,
+      pager(path),
+    ]),
+    toc,
+  ]));
+  document.title = `${title} · ${S.model.app}`;
 }
-
-export { renderArticle };

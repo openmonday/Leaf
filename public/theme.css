@@ -1,18 +1,17 @@
-/* leaf page — visual system.
- * Warm paper and ink, hairlines instead of boxes, clay for identity and live work.
- * A warm charcoal counterpart lives in base.css; theme-init.js applies the saved
- * or system mode before paint, and js/theme.js keeps it in sync.
- * Display for titles, Text for prose, Mono for small-caps labels.
- *
- * Rules are split by responsibility under styles/. The import order below is
- * the cascade order; keep responsive.css last. */
+/* folio — visual system.
+ * Quiet warm-neutral surfaces, one indigo accent, hairlines instead of boxes.
+ * Status colours are paired with a glyph shape so colour never carries meaning
+ * alone. Rules are split by responsibility; the import order is the cascade
+ * order, and responsive.css stays last. */
+@import url("./styles/tokens.css");
 @import url("./styles/base.css");
 @import url("./styles/topbar.css");
 @import url("./styles/layout.css");
-@import url("./styles/graph-panel.css");
 @import url("./styles/rail.css");
-@import url("./styles/article.css");
-@import url("./styles/article-header.css");
-@import url("./styles/graph.css");
 @import url("./styles/components.css");
+@import url("./styles/overview.css");
+@import url("./styles/views.css");
+@import url("./styles/graph.css");
+@import url("./styles/article.css");
+@import url("./styles/palette.css");
 @import url("./styles/responsive.css");
